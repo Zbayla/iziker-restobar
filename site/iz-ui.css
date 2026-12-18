@@ -1,0 +1,85 @@
+/* iziker app family — shared surface layer for Restobar and Bookings.
+   One mark, one type system, one material, one motion language. */
+:root{
+  --iz-black:#0B0B0B;--iz-carbon:#161618;--iz-raised:#1D1D20;--iz-graphite:#2A2A2E;--iz-ash:#9A9AA0;--iz-smoke:#6E6E74;--iz-fog:#D9D8D4;--iz-off:#F4F2EE;--iz-gold:#D4AF37;--iz-gold-hi:#E9CF7A;--iz-on:#34C759;
+  --iz-hair:rgba(255,255,255,.075);--iz-hair-hi:rgba(255,255,255,.13);
+  --iz-ease:cubic-bezier(.22,1,.36,1);--iz-flick:cubic-bezier(.7,0,.2,1);--iz-glide:cubic-bezier(.65,0,.35,1);
+  --iz-r:18px;--iz-r-lg:24px;
+  --iz-mat:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,0) 46%),var(--iz-carbon);
+  --iz-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 18px 40px -24px rgba(0,0,0,.8);
+}
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+body{font-feature-settings:"ss01","tnum" 0}
+::selection{background:rgba(212,175,55,.35);color:var(--iz-off)}
+:focus-visible{outline:2px solid var(--iz-gold)!important;outline-offset:2px}
+
+/* page atmosphere: one gold light from above + fine grain, identical in both apps */
+html.iz-app body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;animation:none;
+  background:radial-gradient(70% 45% at 50% -12%,rgba(212,175,55,.11),transparent 70%),radial-gradient(40% 30% at 100% 100%,rgba(212,175,55,.04),transparent 70%),var(--iz-black)}
+html.iz-app body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:70;opacity:.035;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* the family mark: the iziker switch, tappable everywhere to move between apps */
+.izm{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;border-radius:13px;background:var(--iz-black);border:1px solid var(--iz-hair-hi);cursor:pointer;padding:0;transition:border-color .24s var(--iz-flick),transform .24s var(--iz-flick)}
+.izm:hover{border-color:rgba(212,175,55,.6)}.izm:active{transform:scale(.94)}
+.izm svg{width:26px;height:14px;display:block}
+.izm .k{transition:transform .42s var(--iz-ease)}.izm:hover .k{transform:translateX(-4px)}
+.izh{display:flex;flex-direction:column;min-width:0;flex:1;gap:2px}
+.izh .ey{font:600 10px/1 'DM Sans',sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--iz-gold);display:flex;gap:6px;align-items:center}
+.izh .ey i{width:3px;height:3px;border-radius:50%;background:var(--iz-smoke)}
+.izh .ey span{color:var(--iz-ash)}
+
+/* family menu */
+#izf{position:fixed;inset:0;z-index:90;background:rgba(11,11,11,.55);backdrop-filter:blur(6px);animation:izfi .24s var(--iz-ease)}
+@keyframes izfi{from{opacity:0}}
+#izf .p{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(380px,calc(100% - 24px));padding:8px;border-radius:22px;background:var(--iz-mat);border:1px solid var(--iz-hair-hi);box-shadow:0 30px 70px -20px rgba(0,0,0,.9);animation:izfp .36s var(--iz-ease)}
+@keyframes izfp{from{opacity:0;transform:translate(-50%,-10px) scale(.98)}}
+#izf .hd{display:flex;align-items:center;gap:10px;padding:10px 12px 12px;border-bottom:1px solid var(--iz-hair);margin-bottom:6px}
+#izf .hd b{font:800 17px 'Syne',sans-serif;letter-spacing:-.01em;color:var(--iz-off)}#izf .hd small{margin-left:auto;font-size:11.5px;color:var(--iz-ash)}
+#izf a{display:flex;align-items:center;gap:12px;padding:12px;border-radius:15px;text-decoration:none;color:var(--iz-off);transition:background .24s var(--iz-flick)}
+#izf a:hover{background:rgba(255,255,255,.05)}
+#izf a .g{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--iz-black);border:1px solid var(--iz-hair-hi);color:var(--iz-gold);flex:none}
+#izf a .g svg{width:20px;height:20px}
+#izf a div{flex:1;min-width:0}#izf a b{display:block;font-weight:600;font-size:15px}#izf a span{font-size:12.5px;color:var(--iz-ash)}
+#izf a[aria-current=page]{background:rgba(212,175,55,.09)}
+#izf a[aria-current=page] em{font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--iz-gold)}
+
+/* scroll-aware header (both apps) */
+html.iz-app header{transition:background-color .32s var(--iz-ease),box-shadow .32s var(--iz-ease),backdrop-filter .32s}
+html.iz-app.izs header{background:rgba(11,11,11,.72);backdrop-filter:blur(16px) saturate(1.2);box-shadow:0 1px 0 var(--iz-hair)}
+
+/* numbers read as instruments */
+.izn,.fl-n,.hero .big,.stat b{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+
+@media(prefers-reduced-motion:reduce){#izf,#izf .p{animation:none}.izm .k{transition:none}}
+
+/* pointer light: a soft gold glow follows the cursor across any surface (desktop) */
+@media (hover:hover) and (pointer:fine){
+  :is([data-iz=restobar] .g,[data-iz=bookings] .card,[data-iz=bookings] .row,[data-iz=bookings] .stat,[data-iz=bookings] .hero,.em-row,.lg-row,.lg-card,.fl-pass>div){position:relative}
+  :is([data-iz=restobar] .g,[data-iz=bookings] .card,[data-iz=bookings] .row,[data-iz=bookings] .stat,[data-iz=bookings] .hero,.em-row,.lg-row,.lg-card,.fl-pass>div)::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .32s var(--iz-ease);
+    background:radial-gradient(220px circle at var(--lx,50%) var(--ly,50%),rgba(212,175,55,.09),transparent 65%);}
+  :is([data-iz=restobar] .g,[data-iz=bookings] .card,[data-iz=bookings] .row,[data-iz=bookings] .stat,[data-iz=bookings] .hero,.em-row,.lg-row,.lg-card,.fl-pass>div):hover::after{opacity:1}
+}
+/* shared entrance + press */
+@keyframes izUp{from{opacity:0;transform:translateY(10px)}}
+:is(.izm){animation:izUp .5s var(--iz-ease) both}
+html.iz-app :is(.btn,.chip):active{transform:scale(.97)}
+/* titles stay on one line in every app header */
+.izh h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:20px!important;line-height:1.15!important;letter-spacing:-.025em!important;max-width:100%}
+/* ---- View switch: Mobile / Web ---- */
+.izv{display:inline-flex;flex:none;align-items:center;gap:2px;padding:3px;border-radius:999px;border:1px solid var(--iz-hair-hi);background:rgba(255,255,255,.04)}
+.izv button{display:inline-flex;align-items:center;gap:6px;height:30px;min-width:34px;justify-content:center;padding:0 9px;border:0;border-radius:999px;background:none;color:var(--iz-ash);font:500 12.5px/1 'DM Sans',system-ui,sans-serif;cursor:pointer;transition:background-color .24s var(--iz-ease),color .24s var(--iz-ease)}
+.izv button:hover{color:var(--iz-off)}
+.izv button[aria-pressed=true]{background:var(--iz-gold);color:#0B0B0B}
+.izv svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.izv span{display:none}
+html[data-view=web] .izv span{display:inline}
+html[data-view=web] .izv button{padding:0 12px 0 10px}
+@media (prefers-color-scheme:light){html[data-iz=bookings]:not([data-theme=dark]) .izv{border-color:rgba(0,0,0,.12);background:rgba(0,0,0,.03)}html[data-iz=bookings]:not([data-theme=dark]) .izv button:not([aria-pressed=true]){color:#6E6E74}}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.32s;animation-timing-function:cubic-bezier(.22,1,.36,1)}
+[data-iz=bookings] header .izv{margin-left:auto}
+.izv+#role{margin-left:0!important}
+/* phone headers are tight: in Mobile view the switch collapses to one button that offers Web */
+html:not([data-view=web]) .izv{padding:2px}
+html:not([data-view=web]) .izv button[aria-pressed=true]{display:none}
+html:not([data-view=web]) .izv button{height:32px;min-width:32px;padding:0}
