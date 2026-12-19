@@ -1,0 +1,43 @@
+# Continuous Delivery: publishes site/ to GitHub Pages after a merge into main.
+# Production runs on Cloudflare, so this GitHub Pages copy is off until the repo variable DEPLOY_PAGES is 'true'.
+# Rollback: revert the bad merge with a new PR, or re-run the last good "Deploy" run from the Actions tab.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    if: vars.DEPLOY_PAGES == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Smoke test
+        run: curl -fsS --retry 5 --retry-delay 5 "${{ steps.deployment.outputs.page_url }}" -o /dev/null
