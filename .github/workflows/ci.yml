@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Site has an index page and every HTML page parses
         run: python3 .github/scripts/check_site.py site
+      - name: Every referenced file exists
+        run: python3 .github/scripts/check_refs.py site
 
   secrets-scan:
     name: Secret scan
