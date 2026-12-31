@@ -1,11 +1,12 @@
 /* iziker app family — shared behaviour: mark, app switcher, scroll-aware header */
 (function(){
-  var h=location.hostname,app=window.IZ_APP||(/bookings/.test(h)?'bookings':'restobar');
+  var h=location.hostname,app=window.IZ_APP||(/bookings/.test(h)?'bookings':/stocki/.test(h+location.pathname)?'stocki':'restobar');
   var de=document.documentElement;de.classList.add('iz-app');de.setAttribute('data-iz',app);
   var MARK='<svg viewBox="0 0 52 28" aria-hidden="true"><rect x="1" y="1" width="50" height="26" rx="13" fill="#D4AF37"/><circle class="k" cx="38" cy="14" r="9" fill="#0B0B0B"/></svg>';
   var APPS=[
     {k:'restobar',n:'Restobar',d:'Floor, bar and kitchen on every order',u:'https://restobar.iziker.com',g:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="10" r="5"/><path d="M12 15v6M8 21h8"/></svg>'},
     {k:'bookings',n:'Bookings',d:'Bookings from your own website',u:'https://bookings.iziker.com',g:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>'},
+    {k:'stocki',n:'Stocki',d:'Stock, orders and counts',u:'https://zbayla.github.io/iziker-stocki/',g:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>'},
     {k:'site',n:'iziker.com',d:'All apps and the studio',u:'https://iziker.com',g:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>'}];
   var last=null;
   function open(){if(document.getElementById('izf'))return;last=document.activeElement;var o=document.createElement('div');o.id='izf';

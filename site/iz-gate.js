@@ -25,11 +25,12 @@
   } catch (e) { ME = null; }
 
   var host = location.hostname;
-  var APP = window.IZ_GATE_APP || (/bookings/.test(host) ? "bookings" : "restobar");
+  var APP = window.IZ_GATE_APP || (/bookings/.test(host) ? "bookings" : /stocki/.test(host + location.pathname) ? "stocki" : "restobar");
   window.IZ_GATE_ACTIVE = true;
   var COPY = {
     restobar: { name: "Restobar", line: "Your whole team, on every order.", sub: "Floor, bar and kitchen stay connected and talk about each order in one place.", hint: "Move to join the team. Tap to send an order." },
-    bookings: { name: "Bookings", line: "Your website books. You stay in control.", sub: "Booking management linked to your own brand website.", hint: "Move across the week. Tap a slot to book it." }
+    bookings: { name: "Bookings", line: "Your website books. You stay in control.", sub: "Booking management linked to your own brand website.", hint: "Move across the week. Tap a slot to book it." },
+    stocki: { name: "Stocki", line: "Know what you have. Order what you need.", sub: "Stock, deliveries, counts and waste for the whole business in one place.", hint: "Shelves empty as you sell. Tap to restock one." }
   }[APP];
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var GOLD = "212,175,55", GREEN = "52,199,89", OFF = "244,242,238";
@@ -182,11 +183,59 @@
     pulses.push({ from: site, to: s, k: 0, sp: rnd(.8, 1.1), col: GOLD, label: days[s.day] + " " + t + " · booked from your site" });
   }
 
+  /* ---------- Scene: Stocki (shelves empty with every sale and fill up again before they run out) ---------- */
+  var shelves = [];
+  var GOODS = ["Coffee beans", "Whole milk", "Tonic water", "Lemons", "Dry gin", "Burger buns", "Prosecco", "Fries", "Oat milk", "Napkins", "Cola", "Tomatoes"];
+  function buildStocki() {
+    shelves = []; nodes = []; var m = W < 720, cap = m ? 6 : 8, bx = m ? 13 : 20, gap = 4, w = cap * (bx + gap) - gap, rows = m ? 2 : 5;
+    var step = m ? 58 : Math.min(112, (H - 180) / rows), left = m ? W * .27 : Math.max(w / 2 + 28, W * .14), right = W - left;
+    [left, right].forEach(function (cx, side) {
+      for (var r = 0; r < rows; r++) {
+        var y = m ? (r === 0 ? 118 : H - 92) : H / 2 - (rows - 1) * step / 2 + r * step + 14;
+        shelves.push({ x: cx - w / 2, y: y, w: w, cap: cap, n: Math.floor(rnd(3, cap + 1)), b: bx, gap: gap, name: GOODS[(side * rows + r) % GOODS.length], glow: 0, due: false });
+      }
+    });
+  }
+  function sellOne() {
+    var s = shelves[Math.floor(Math.random() * shelves.length)];
+    if (!s || s.n < 1 || s.due) return;
+    s.n--;
+    if (s.n <= 2) restock(s);
+  }
+  function restock(s) {
+    if (!s || s.due) return; s.due = true;
+    tag(s.x + s.w / 2, s.y - s.b - 14, s.name + " \u00b7 ordered");
+    pulses.push({ to: s, k: 0, sp: rnd(.45, .7), from: { x: s.x < W / 2 ? -30 : W + 30, y: s.y - s.b / 2 } });
+  }
+  function shelfAt(p) { var hit = null; shelves.forEach(function (s) { if (p.x > s.x - 16 && p.x < s.x + s.w + 16 && p.y > s.y - s.b - 26 && p.y < s.y + 26) hit = s; }); return hit; }
+  function drawStocki(dt) {
+    var hover = P.on ? shelfAt(P) : null;
+    ctx.font = '500 11px "DM Sans",system-ui,sans-serif'; ctx.textAlign = "left";
+    shelves.forEach(function (s) {
+      s.glow = Math.max(0, s.glow - dt * .8);
+      var low = s.n <= 2, c = burst || s.glow ? GREEN : low ? GOLD : OFF;
+      for (var i = 0; i < s.cap; i++) {
+        rr(s.x + i * (s.b + s.gap), s.y - s.b - 3, s.b, s.b, 4);
+        if (i < s.n) { ctx.fillStyle = "rgba(" + c + "," + (low || s.glow || burst ? .75 : s === hover ? .6 : .32) + ")"; ctx.fill(); }
+        else { ctx.strokeStyle = "rgba(" + OFF + ",.09)"; ctx.lineWidth = 1; ctx.stroke(); }
+      }
+      line({ x: s.x - 8, y: s.y }, { x: s.x + s.w + 8, y: s.y }, low ? .8 : s === hover ? .5 : .2, low ? GOLD : OFF, 1.4);
+      ctx.fillStyle = "rgba(" + OFF + "," + (s === hover || low ? .9 : .45) + ")"; ctx.fillText(s.name, s.x, s.y + 16);
+    });
+    pulses.forEach(function (p) {
+      p.k += dt * p.sp * (reduce ? 0 : 1);
+      var e = 1 - Math.pow(1 - Math.min(1, p.k), 3), x = lerp(p.from.x, p.to.x + p.to.w / 2, e), y = p.from.y;
+      dot(x, y, 4, GOLD, 1); dot(x, y, 11, GOLD, .16);
+      if (p.k >= 1) { p.done = true; p.to.n = p.to.cap; p.to.due = false; p.to.glow = 1; tag(p.to.x + p.to.w / 2, p.to.y - p.to.b - 14, p.to.name + " \u00b7 restocked", GREEN); }
+    });
+    pulses = pulses.filter(function (p) { return !p.done; });
+  }
+
   function resize() {
     W = innerWidth; H = innerHeight;
     cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     pulses = []; tags = [];
-    if (APP === "restobar") buildRestobar(); else buildBookings();
+    if (APP === "restobar") buildRestobar(); else if (APP === "stocki") buildStocki(); else buildBookings();
     if (reduce) draw(0, 0);
   }
 
@@ -289,7 +338,7 @@
 
   function draw(dt, t) {
     ctx.clearRect(0, 0, W, H);
-    if (APP === "restobar") drawRestobar(dt, t); else drawBookings(dt, t);
+    if (APP === "restobar") drawRestobar(dt, t); else if (APP === "stocki") drawStocki(dt); else drawBookings(dt, t);
     if (P.on && !reduce) { dot(P.x, P.y, 4, GOLD, .9); dot(P.x, P.y, 16, GOLD, .1); }
     drawTags(dt);
   }
@@ -298,7 +347,7 @@
   function frame(now) {
     var dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
     nextAuto -= dt;
-    if (nextAuto <= 0) { nextAuto = APP === "restobar" ? rnd(.9, 1.6) : rnd(.7, 1.3); if (APP === "restobar") sendOrder(); else bookSlot(); }
+    if (nextAuto <= 0) { nextAuto = APP === "restobar" ? rnd(.9, 1.6) : APP === "stocki" ? rnd(.25, .6) : rnd(.7, 1.3); if (APP === "restobar") sendOrder(); else if (APP === "stocki") sellOne(); else bookSlot(); }
     if (burst) burst = Math.max(0, burst - dt * .9);
     draw(dt, t);
     if (!done) raf = requestAnimationFrame(frame);
@@ -316,6 +365,8 @@
     if (APP === "restobar") {
       var me = { x: P.x, y: P.y, table: "You" };
       sendOrder(me); tag(P.x, P.y - 18, "Order sent");
+    } else if (APP === "stocki") {
+      restock(shelfAt(P) || shelves.slice().sort(function (a, b) { return a.n - b.n; })[0]);
     } else {
       var hit = null;
       slots.forEach(function (s) { if (Math.abs(P.x - s.x) < s.w / 2 + 3 && Math.abs(P.y - s.y) < s.h / 2 + 3) hit = s; });
@@ -348,7 +399,7 @@
     if (g.classList.contains("on")) return;
     setKnob(maxK); g.classList.add("on"); tg.setAttribute("aria-checked", "true");
     lab.textContent = "Switched on"; burst = 1;
-    if (APP === "restobar") { for (var i = 0; i < 4; i++) sendOrder(); } else { for (var j = 0; j < 6; j++) bookSlot(); }
+    if (APP === "restobar") { for (var i = 0; i < 4; i++) sendOrder(); } else if (APP === "stocki") { shelves.forEach(function (s) { s.n = s.cap; }); } else { for (var j = 0; j < 6; j++) bookSlot(); }
     var r = tg.getBoundingClientRect();
     g.style.setProperty("--cx", (r.left + r.width / 2) + "px"); g.style.setProperty("--cy", (r.top + r.height / 2) + "px");
     setTimeout(function () { close(false); }, reduce ? 150 : 620);
