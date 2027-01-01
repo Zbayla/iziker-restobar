@@ -40,6 +40,14 @@ export default function Layout() {
           <Stack.Screen name="alerts" options={sheet} />
           <Stack.Screen name="me" options={sheet} />
         </Stack.Protected>
+        <Stack.Protected guard={!!me && me.role === 'admin'}>
+          <Stack.Screen name="menu" />
+          <Stack.Screen name="dish/[id]" options={sheet} />
+          <Stack.Screen name="staff" />
+          <Stack.Screen name="person" options={sheet} />
+          <Stack.Screen name="past" />
+          <Stack.Screen name="message" options={sheet} />
+        </Stack.Protected>
       </Stack>
       <Toast />
     </SafeAreaProvider>

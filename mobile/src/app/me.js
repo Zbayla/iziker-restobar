@@ -7,7 +7,7 @@ import { C } from '../ui/theme';
 
 // The rest of the iziker family. Restobar on the web shares this app's accounts and data.
 const WEB = [
-  ['Restobar on the web', 'Menu, staff, shifts, calendar and reports', 'https://restobar.iziker.com'],
+  ['Restobar on the web', 'Shifts, calendar, floor plan, printing and guest book', 'https://restobar.iziker.com'],
   ['Bookings', 'Online bookings', 'https://bookings.iziker.com'],
   ['Stocki', 'Stock and deliveries', 'https://zbayla.github.io/iziker-stocki/'],
 ];
@@ -18,6 +18,7 @@ export default function Me() {
   return (
     <Sheet title={me.name} sub={ROLE_LABEL[me.role]}>
       <Card><LinkState /><T kind="small">{demo ? 'Sample restaurant on this phone only. Nothing is sent to your real one.' : 'Linked to restobar.iziker.com. Orders, tables and bookings are the same on the phone and on the web.'}</T></Card>
+      {demo ? null : <Card><T kind="bold">Alerts while the app is closed</T><T kind="small">This app alerts you while it is open. To get alerts on a locked phone too, open restobar.iziker.com in Safari, tap Share, then Add to Home Screen. Open it from there and switch on “Alerts when closed” in your profile menu.</T></Card>}
       {demo ? <View style={{ gap: 8 }}><T kind="small">Try another job</T><Wrap>{data.staff.map((p) => <Chip key={p.id} title={`${p.name}, ${ROLE_LABEL[p.role]}`} on={p.id === me.id} onPress={() => { startDemo(p.id); router.dismissTo('/'); }} />)}</Wrap></View> : null}
       <View style={{ gap: 8 }}><T kind="h2">Web apps</T>
         {WEB.map(([name, text, url]) => (

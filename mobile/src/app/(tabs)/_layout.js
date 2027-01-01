@@ -5,7 +5,7 @@ import { useStore } from '../../core/store';
 import { Icon } from '../../ui/kit';
 import { C, F } from '../../ui/theme';
 
-const TABS = [['floor', 'Floor', 'grid'], ['orders', 'Orders', 'receipt'], ['kitchen', 'Kitchen', 'flame'], ['bar', 'Bar', 'wine'], ['bookings', 'Bookings', 'calendar']];
+const TABS = [['manage', 'Manage', 'stats-chart'], ['floor', 'Floor', 'grid'], ['orders', 'Orders', 'receipt'], ['kitchen', 'Kitchen', 'flame'], ['bar', 'Bar', 'wine'], ['bookings', 'Bookings', 'calendar']];
 
 export default function TabLayout() {
   const { me, data } = useStore();
@@ -21,11 +21,11 @@ export default function TabLayout() {
   return (
     <Tabs screenOptions={{
       headerShown: false, tabBarActiveTintColor: C.gold, tabBarInactiveTintColor: C.ash, tabBarLabelStyle: { fontFamily: F.mid, fontSize: 11 },
-      tabBarStyle: { backgroundColor: C.carbon, borderTopColor: C.hair, height: 60 + bottom, paddingTop: 4 }, sceneStyle: { backgroundColor: C.black }, tabBarBadgeStyle: { backgroundColor: C.gold, color: C.black, fontFamily: F.bold },
+      tabBarStyle: { backgroundColor: C.carbon, borderTopColor: C.hair, height: 60 + bottom, paddingTop: 4 }, sceneStyle: { backgroundColor: C.black }, tabBarBadgeStyle: { backgroundColor: C.gold, color: C.black, fontFamily: F.bold, fontSize: 11, maxWidth: 44 },
     }}>
       {sorted.map(([name, title, icon]) => (
         <Tabs.Protected key={name} guard={allowed.includes(name)}>
-          <Tabs.Screen name={name} options={{ title, tabBarBadge: todo(name) || undefined, tabBarIcon: ({ color, focused }) => <Icon name={focused ? icon : icon + '-outline'} size={23} color={color} /> }} />
+          <Tabs.Screen name={name} options={{ title, tabBarBadge: todo(name) > 99 ? '99+' : todo(name) || undefined, tabBarIcon: ({ color, focused }) => <Icon name={focused ? icon : icon + '-outline'} size={23} color={color} /> }} />
         </Tabs.Protected>
       ))}
     </Tabs>

@@ -2,6 +2,7 @@
 import 'expo-sqlite/localStorage/install';
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
+import { sampleHistory, sampleReport } from './demo.mjs';
 
 const STAFF_DOMAIN = 'staff.iziker.app';
 const TIMEOUT = 12000;
@@ -61,30 +62,32 @@ export const live = {
   // Only this phone is signed out; the same person stays signed in on other devices.
   async signOut() { await sb.auth.signOut({ scope: 'local' }); },
 
-  async pull(since, version) { return check(await sb.rpc('sync_delta', { since_ms: since, client_ver: version })).data; },
+  async pull(since, version) { return check(await sb.rpc('app_changes', { since_ms: since, client_ver: version })).data; },
 
-  async save(op) {
-    if (op.op === 'insert') {
-      const { error } = await sb.from(op.table).insert(op.rows);
-      if (!error) return;
-      if (error.code !== '23505') throw problem(error);
-      // Some of it arrived during an earlier try: add only what is missing.
-      for (const row of op.rows) {
-        const one = await sb.from(op.table).insert(row);
-        if (one.error && one.error.code !== '23505') throw problem(one.error);
-      }
-      return;
-    }
-    const { count } = check(await sb.from(op.table).update(op.row, { count: 'exact' }).in('id', op.ids));
-    if (count != null && count < op.ids.length) throw new Problem('rule', 'This changed on another device. Check it and try again.');
+  // One action is one request: everything in it is saved, or nothing. Sending it again never doubles anything.
+  async save(ops, since, version) {
+    const rows = ops.map(({ op, table, rows: list, ids, row }) => (op === 'insert' ? { op, table, rows: list } : { op, table, ids, row }));
+    return check(await sb.rpc('save_changes', { ops: rows, since_ms: since, client_ver: version })).data;
   },
 
-  // Tells the other phones and screens that new dishes or ready dishes are waiting.
-  notifyOthers() { sb.functions.invoke('push-dispatch', { body: {} }).catch(() => {}); },
+  async report(from, to) { return check(await sb.rpc('admin_report', { p_from: from, p_to: to })).data; },
+  async history({ text = '', from = 0, to = 0 }) {
+    return check(await sb.rpc('history', { p_from: from, p_to: to, p_q: text, p_server_id: '', p_min_total: 0, p_limit: 50 })).data;
+  },
+  async staffAction(body) {
+    const { data, error } = await sb.functions.invoke('admin-staff', { body });
+    if (!error) return data || {};
+    let said = '';
+    try { said = (await error.context.json()).error; } catch { /* no answer at all */ }
+    throw said ? new Problem('rule', said) : problem(error);
+  },
+  async saveService({ id, ...data }) {
+    check(await sb.from('app_settings').upsert({ id, data: { timezone: 'Europe/Budapest', open: '11:00', last: '23:30', holdMinutes: 120, ...data } }, { onConflict: 'id' }));
+  },
 
   listen(onChange, onStatus) {
     const channel = sb.channel('iziker-sync');
-    channel.on('broadcast', { event: 'ver' }, onChange).subscribe((s) => onStatus(s === 'SUBSCRIBED'));
+    channel.on('broadcast', { event: 'ver' }, (m) => onChange(m.payload && m.payload.v)).subscribe((s) => onStatus(s === 'SUBSCRIBED'));
     return () => { sb.removeChannel(channel); };
   },
 
@@ -96,7 +99,18 @@ export const sample = {
   async pull() { return null; },
   async save() { await wait(60); },
   async signOut() {},
-  notifyOthers() {},
+  async report(from, to) { await wait(200); return sampleReport(from, to); },
+  async history({ text }) { await wait(200); return sampleHistory(text); },
+  async staffAction(body, staff) {
+    await wait(200);
+    const pin = String(100000 + Math.floor(Math.random() * 900000)), change = (more) => staff.map((x) => (x.id === body.id ? { ...x, ...more } : x));
+    if (body.action === 'create') return { pin, staff: [...staff, { id: 'u' + pin, name: body.name, role: body.role, off: false }] };
+    if (body.action === 'setpin') return { pin, staff };
+    if (body.action === 'lock') return { staff: change({ off: body.off }) };
+    if (body.action === 'update') return { staff: change({ name: body.name, role: body.role }) };
+    return { staff: staff.filter((x) => x.id !== body.id) };
+  },
+  async saveService() {},
   listen(_, onStatus) { onStatus(true); return () => {}; },
   awake() {},
 };

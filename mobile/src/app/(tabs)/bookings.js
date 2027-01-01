@@ -1,18 +1,14 @@
 import { useState } from 'react';
-import { Alert, Linking, Platform, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { actOnBooking, addDays, localDate, tableOf } from '../../core/rules.mjs';
 import { act, useStore } from '../../core/store';
-import { Badge, Btn, Card, Chip, Chips, Empty, Page, Round, Row, T } from '../../ui/kit';
+import { ask, Badge, Btn, Card, Chip, Chips, Empty, Page, Round, Row, T } from '../../ui/kit';
 import { C } from '../../ui/theme';
 
 const LOOK = { booked: ['Booked', C.blue], seated: ['Seated', C.yellow], completed: ['Completed', C.gold], cancelled: ['Cancelled', C.ash], no_show: ['No-show', C.red] };
 export const dayName = (date, today) => (date === today ? 'Today' : date === addDays(today, 1) ? 'Tomorrow'
   : new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }));
-const ask = (title, text, yes, go) => {
-  if (Platform.OS === 'web') { if (window.confirm(`${title}\n${text}`)) go(); return; }
-  Alert.alert(title, text, [{ text: 'Keep it', style: 'cancel' }, { text: yes, style: 'destructive', onPress: go }]);
-};
 
 export default function Bookings() {
   const { data } = useStore();

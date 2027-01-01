@@ -17,7 +17,7 @@ export const ROLE_TABS = {
   server: ['floor', 'orders', 'bookings'],
   kitchen: ['kitchen', 'floor'],
   bar: ['bar', 'floor'],
-  admin: ['floor', 'orders', 'kitchen', 'bar', 'bookings'],
+  admin: ['manage', 'floor', 'orders', 'kitchen', 'bar', 'bookings'],
 };
 export const TIME_ZONE = 'Europe/Budapest';
 export const MAX_QTY = 20;
@@ -45,6 +45,8 @@ const fail = (error) => ({ error });
 const plan = (ops, extra = {}) => ({ ops: ops.filter(Boolean), ...extra });
 const update = (table, ids, row) => ({ op: 'update', table, ids: [].concat(ids), row });
 const insert = (table, rows) => ({ op: 'insert', table, rows: [].concat(rows) });
+// The live database writes these alerts by itself, together with the change. Only the sample restaurant needs them from here.
+const alerts = (rows) => ({ ...insert('notes', rows), auto: true });
 const isFloorStaff = (me) => me.role === 'admin' || me.role === 'server';
 
 export const tableOf = (s, id) => s.tables.find((t) => t.id === id);
@@ -151,7 +153,7 @@ export function sendOrder(s, me, tableId, lines, key, now = Date.now()) {
     !existing && insert('orders', { id: orderId, table_id: tableId, status: 'open', discount_pct: 0, server_id: me.id, opened_at: new Date(now).toISOString() }),
     insert('order_items', rows),
     update('dining_tables', tableId, { status: 'waiting', ...(t.serverId ? {} : { server_id: me.id }) }),
-    notes.length && insert('notes', notes),
+    notes.length && alerts(notes),
     printJobs.length && insert('print_jobs', printJobs),
   ], { push: true });
 }
@@ -187,7 +189,7 @@ export function readyItem(s, me, itemId, key) {
   const to = t.serverId || order.serverId;
   return plan([
     update('order_items', itemId, { status: 'ready' }),
-    to && insert('notes', note(key, to, `${t.label || 'Table'}: ${i.qty}× ${i.name} ready`)),
+    to && alerts(note(key, to, `${t.label || 'Table'}: ${i.qty}× ${i.name} ready`)),
   ], { push: true });
 }
 
@@ -214,7 +216,7 @@ export function editItem(s, me, itemId, change, key, now = Date.now()) {
   const notes = stationStaff(s, i.station).map((x) => note(key, x.id, text));
   return plan([
     update('order_items', itemId, { ...next, edited: true }),
-    notes.length && insert('notes', notes),
+    notes.length && alerts(notes),
     i.printed && canPrintChanges(s) && insert('print_jobs', jobs(s, key, i.tableId, [{ ...i, ...next }], 'AMENDED', now)),
   ]);
 }
@@ -228,7 +230,7 @@ export function voidItem(s, me, itemId, key, now = Date.now()) {
   return plan([
     update('order_items', itemId, { status: 'void', edited: true }),
     tableAfter(s, i.tableId, [itemId], 'void'),
-    notes.length && insert('notes', notes),
+    notes.length && alerts(notes),
     i.printed && canPrintChanges(s) && insert('print_jobs', jobs(s, key, i.tableId, [i], 'CANCELLED', now)),
   ]);
 }
@@ -366,9 +368,92 @@ export function readNotes(s, me) {
   return plan(ids.length ? [update('notes', ids, { read: true })] : []);
 }
 
+/* ---------- running the restaurant (admins) ---------- */
+
+const isAdmin = (me) => me.role === 'admin';
+export const categories = (s) => [...new Set(s.menu.map((m) => m.category))].sort((a, b) => a.localeCompare(b));
+
+// A number somebody typed: "12,50", "12.5" or "€12". Empty or unclear text gives null.
+export const typed = (text) => {
+  const t = String(text ?? '').replace(/[€\s]/g, '').replace(',', '.');
+  return /^\d+(\.\d{1,2})?$/.test(t) ? +t : null;
+};
+// dish: { id, name, category, station, price, stock, description, ingredients, soldOut }, price and stock as typed.
+export function saveDish(s, me, dish, key) {
+  if (!isAdmin(me)) return fail('Only admins can change the menu');
+  const old = dish.id ? s.menu.find((m) => m.id === dish.id) : null;
+  if (dish.id && !old) return fail('This item was removed');
+  const name = dish.name.trim(), category = dish.category.trim(), price = typed(dish.price);
+  const stock = String(dish.stock ?? '').trim() === '' ? null : typed(dish.stock);
+  if (!name || name.length > 80) return fail('Enter a name');
+  if (!category) return fail('Enter a category');
+  if (!['kitchen', 'bar'].includes(dish.station)) return fail('Pick kitchen or bar');
+  if (price == null || price > 10000) return fail('Enter a price, like 12.50');
+  if (String(dish.stock ?? '').trim() !== '' && !(Number.isInteger(stock) && stock <= 100000)) return fail('Stock is a whole number, or empty');
+  if (s.menu.some((m) => m.id !== dish.id && m.name.toLowerCase() === name.toLowerCase())) return fail(`${name} is already on the menu`);
+  const ingredients = [...new Set(dish.ingredients.split(',').map((x) => x.trim()).filter(Boolean))];
+  const row = { name, category, station: dish.station, price, stock, description: dish.description.trim(), ingredients, sold_out: !!dish.soldOut };
+  if (!old) return plan([insert('menu_items', { id: 'm' + key, ...row, sort: s.menu.reduce((n, m) => Math.max(n, +m.sort || 0), 0) + 1 })]);
+  const change = {};
+  for (const [k, now] of Object.entries(row)) {
+    const before = k === 'sold_out' ? !!old.soldOut : k === 'price' ? +old.price : old[k] ?? (k === 'stock' ? null : k === 'ingredients' ? [] : '');
+    // Only what really changed is sent: dishes sold meanwhile keep counting down the stock.
+    if (JSON.stringify(before) !== JSON.stringify(now)) change[k] = now;
+  }
+  return plan([Object.keys(change).length && update('menu_items', dish.id, change)]);
+}
+export function setSoldOut(s, me, id, soldOut) {
+  if (!isAdmin(me)) return fail('Only admins can change the menu');
+  return plan([update('menu_items', id, { sold_out: soldOut })]);
+}
+export function removeDish(s, me, id, now = Date.now()) {
+  if (!isAdmin(me)) return fail('Only admins can change the menu');
+  return plan([update('menu_items', id, { deleted_at: new Date(now).toISOString() })]);
+}
+
+// to: 'all', a role, or the id of one person.
+export const receivers = (s, me, to) => s.staff.filter((x) => !x.off && x.id !== me.id && (to === 'all' || x.role === to || x.id === to));
+export function sendMessage(s, me, to, text, key) {
+  if (!isAdmin(me)) return fail('Only admins can send messages');
+  const people = receivers(s, me, to), msg = text.trim();
+  if (!msg) return fail('Write a message first');
+  if (!people.length) return fail('Nobody to send this to');
+  // The "m" marks a message written by a person.
+  return plan([insert('notes', people.map((x) => ({ id: 'm' + key + x.id, to_staff: x.id, msg: `${me.name}: ${msg}`.slice(0, 400), read: false })))]);
+}
+
+// What is happening this minute, from what the phone already knows.
+export function rightNow(s, now = Date.now()) {
+  const open = s.orders.filter((o) => o.open), cooking = s.items.filter((i) => ['received', 'preparing'].includes(i.status));
+  return {
+    tables: s.tables.filter((t) => IN_SERVICE.includes(t.status)).length, allTables: s.tables.length,
+    openMoney: open.reduce((n, o) => n + cents(bill(s, o).total), 0) / 100, bills: open.length,
+    dishes: cooking.filter((i) => i.station === 'kitchen').reduce((n, i) => n + i.qty, 0), drinks: cooking.filter((i) => i.station === 'bar').reduce((n, i) => n + i.qty, 0),
+    late: cooking.filter((i) => waited(i.createdAt, now) >= 20).length, ready: s.items.filter((i) => i.status === 'ready').length,
+    low: s.menu.filter((m) => m.stock != null && m.stock <= 5).length, soldOut: s.menu.filter((m) => m.soldOut).length,
+    bookings: s.reservations.filter((r) => r.date === localDate(now) && r.status === 'booked').length,
+  };
+}
+export const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', '7 days'], ['month', '30 days'], ['quarter', '90 days']];
+export function period(name, now = Date.now()) {
+  const today = localDate(now);
+  if (name === 'yesterday') return [addDays(today, -1), addDays(today, -1)];
+  return [addDays(today, { today: 0, week: -6, month: -29, quarter: -89 }[name]), today];
+}
+// Up to 31 bars stay readable on a phone; longer periods are added up per week.
+export function bars(days) {
+  if (days.length <= 31) return days.map((d) => ({ key: d.day, from: d.day, to: d.day, revenue: +d.revenue, bills: +d.bills }));
+  const out = [];
+  days.forEach((d, i) => {
+    if (i % 7 === 0) out.push({ key: d.day, from: d.day, to: d.day, revenue: 0, bills: 0 });
+    const w = out.at(-1); w.to = d.day; w.revenue += +d.revenue; w.bills += +d.bills;
+  });
+  return out;
+}
+
 /* ---------- applying changes to what is on screen ---------- */
 
-const KEY = { orders: 'orders', order_items: 'items', dining_tables: 'tables', reservations: 'reservations', notes: 'notes' };
+const KEY = { orders: 'orders', order_items: 'items', dining_tables: 'tables', reservations: 'reservations', notes: 'notes', menu_items: 'menu' };
 const NAME = { to_staff: 'to', served_by: 'by', source: 'src' };
 function toLocal(table, row) {
   const out = {};
@@ -388,6 +473,7 @@ export function applyOp(s, op, now = Date.now()) {
     const rows = op.rows.filter((r) => !have.has(r.id)).map((r) => ({ createdAt: now, ...(key === 'notes' ? { t: localTime(now) } : {}), ...toLocal(op.table, r) }));
     return { ...s, [key]: key === 'notes' ? [...rows, ...s[key]] : [...s[key], ...rows] };
   }
+  if (op.row.deleted_at) return { ...s, [key]: s[key].filter((x) => !op.ids.includes(x.id)) };
   const change = toLocal(op.table, op.row);
   return { ...s, [key]: s[key].map((x) => (op.ids.includes(x.id) ? { ...x, ...change } : x)) };
 }

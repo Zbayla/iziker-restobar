@@ -6,13 +6,13 @@ import { AppState, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { live, sample } from './backend';
 import { demoState } from './demo.mjs';
-import { applyAll, applyOp, emptyState, merge, myNotes } from './rules.mjs';
+import { applyAll, emptyState, merge, myNotes } from './rules.mjs';
 
 let base = emptyState(); // what the database last confirmed
 let pending = []; // changes still being saved
 let snapshot = { ready: false, me: null, demo: false, data: base, link: 'connecting', staff: null, toast: null, message: '', carts: {} };
 let backend = live;
-let since = 0, version = 0, queue = Promise.resolve(), stopListening = null, pullTimer = null, toastTimer = null, session = 0;
+let since = 0, version = 0, mine = 0, took = 0, queue = Promise.resolve(), stopListening = null, pullTimer = null, toastTimer = null, session = 0;
 const listeners = new Set();
 
 const set = (change) => { snapshot = { ...snapshot, ...change }; listeners.forEach((f) => f()); };
@@ -57,8 +57,10 @@ function receive(data) {
   show();
 }
 async function pull() {
+  const began = Date.now();
   try {
     receive(await backend.pull(since, version));
+    took = Date.now() - began;
     if (!snapshot.demo) set({ link: 'live' });
   } catch (e) {
     if (e.kind === 'auth') return expired();
@@ -67,25 +69,30 @@ async function pull() {
   }
 }
 export const refresh = () => inLine(pull).then(() => true, () => { toast('No connection. Showing the last saved state.', 'bad'); return false; });
-const soon = () => { if (pullTimer) return; pullTimer = setTimeout(() => { pullTimer = null; inLine(pull).catch(() => {}); }, 300); };
+// Many signals in a row become one read. Phones do not all ask at the same moment, and wait longer when the server is
+// slow to answer, so a full restaurant never overloads it. The signal of this phone's own save is skipped.
+const soon = (v) => {
+  if (pullTimer || (v && v === mine)) return;
+  pullTimer = setTimeout(() => { pullTimer = null; inLine(pull).catch(() => {}); }, 200 + Math.random() * (600 + Math.min(10000, 8 * took)));
+};
 
 // act(planner, ...args) runs one of the plans in rules.mjs. Resolves to true once it is really saved.
 export function act(planner, ...args) {
   const p = planner(snapshot.data, snapshot.me, ...args);
   if (p.error) { buzz('bad'); toast(p.error, 'bad'); return Promise.resolve(false); }
-  if (!p.ops.length) return Promise.resolve(true);
-  const group = { ops: p.ops };
+  const ops = snapshot.demo ? p.ops : p.ops.filter((op) => !op.auto);
+  if (!ops.length) return Promise.resolve(true);
+  const group = { ops };
   pending = [...pending, group];
   show();
   return inLine(async () => {
+    let news = null;
     try {
-      while (group.ops.length) {
-        const op = group.ops[0];
-        await backend.save(op);
-        base = applyOp(base, op);
-        group.ops = group.ops.slice(1);
-      }
-      if (p.push) backend.notifyOthers();
+      // One request: all of it is saved, or nothing. The answer already holds what changed.
+      news = await backend.save(ops, since, version);
+      base = applyAll(base, ops);
+      if (news && news.mine) mine = news.mine;
+      if (!snapshot.demo) set({ link: 'live' });
       return true;
     } catch (e) {
       buzz('bad');
@@ -94,8 +101,8 @@ export function act(planner, ...args) {
       return false;
     } finally {
       pending = pending.filter((g) => g !== group);
-      show();
-      if (snapshot.me) await pull().catch(() => {});
+      if (news) receive(news);
+      else { show(); if (snapshot.me) await pull().catch(() => {}); }
     }
   }).then((ok) => !!ok);
 }
@@ -109,7 +116,7 @@ function close(message = '') {
   session += 1;
   if (stopListening) stopListening();
   clearTimeout(pullTimer);
-  stopListening = null; pullTimer = null; pending = []; base = emptyState(); since = 0; version = 0; queue = Promise.resolve();
+  stopListening = null; pullTimer = null; pending = []; base = emptyState(); since = 0; version = 0; mine = 0; took = 0; queue = Promise.resolve();
   backend = live;
   set({ me: null, demo: false, carts: {}, data: base, link: 'connecting', message });
 }
@@ -143,6 +150,29 @@ export function startDemo(id) {
   open(base.staff.find((x) => x.id === id));
 }
 
+/* ---------- for admins ---------- */
+
+export const report = (from, to) => backend.report(from, to);
+export const history = (query) => backend.history(query);
+// Accounts live with the sign-in service, so these go to the server directly and then read the staff list again.
+export async function staffAction(body) {
+  try {
+    const answer = await backend.staffAction(body, base.staff);
+    if (answer.staff) { base = { ...base, staff: answer.staff }; show(); } else await inLine(pull).catch(() => {});
+    buzz('good');
+    return answer;
+  } catch (e) { buzz('bad'); toast(e.message, 'bad'); return null; }
+}
+export async function setHappyHour(on) {
+  const service = { ...base.settings.service, id: 'service', happyHour: on };
+  try {
+    await backend.saveService(service);
+    base = { ...base, settings: { ...base.settings, service } };
+    show();
+    toast(on ? 'Happy hour is on: 20% off bar drinks on new orders' : 'Happy hour is off', 'good');
+  } catch (e) { buzz('bad'); toast(e.message, 'bad'); }
+}
+
 let started = false;
 export async function start() {
   if (started) return;
@@ -154,6 +184,7 @@ export async function start() {
   set({ ready: true });
   if (!snapshot.me) loadStaff();
   AppState.addEventListener('change', (s) => { backend.awake(s === 'active'); if (s === 'active' && snapshot.me) soon(); });
-  // A safety net for when the instant connection is down.
-  setInterval(() => { if (snapshot.me && !snapshot.demo && AppState.currentState !== 'background') soon(); }, 20000);
+  // A safety net: often while the instant connection is down, now and then while it works.
+  let beat = 0;
+  setInterval(() => { beat += 1; if (snapshot.me && !snapshot.demo && AppState.currentState !== 'background' && (snapshot.link !== 'live' || beat % 3 === 0)) soon(); }, 20000);
 }

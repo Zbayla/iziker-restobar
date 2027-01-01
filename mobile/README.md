@@ -10,9 +10,10 @@ and the other way round, usually within a second. `tests/rules.test.mjs` checks 
 | Waiter | Floor, Orders, Bookings |
 | Kitchen | Kitchen, Floor |
 | Bar | Bar, Floor |
-| Admin | all of them |
+| Admin | Manage, and all of the above |
 
-Menu, staff, shifts, calendar, floor layout and reports stay in the web app; *My account* links to it.
+*Manage* is the admin dashboard: what is happening now, figures for up to 90 days, menu and stock, staff accounts and PINs, past orders, messages to the team
+and happy hour. Shifts, calendar, floor layout, printing and the guest book stay in the web app; *My account* links to it. The backend is described in [`supabase/`](../supabase/README.md).
 
 ## Run it on your iPhone
 
@@ -46,5 +47,5 @@ npm run check    # builds the iPhone and web versions
 
 ## Not included yet
 
-- Alerts while the app is closed. Apple needs a paid developer account for those.
+- Alerts while this app is closed. Apple needs a paid developer account for those. The website on the iPhone's Home Screen can do it for free.
 - Printing from the phone. It works only when the web app's printing is set to the printer bridge.

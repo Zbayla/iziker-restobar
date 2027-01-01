@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -62,6 +62,35 @@ export const Field = ({ label, style, ...p }) => (
     <TextInput accessibilityLabel={label || p.placeholder} placeholderTextColor={C.smoke} keyboardAppearance="dark" selectionColor={C.gold} maxFontSizeMultiplier={1.5} {...p} style={s.field} />
   </View>
 );
+export const Toggle = ({ label, text, value, onChange, disabled }) => (
+  <Row>
+    <View style={{ flex: 1 }}><T kind="bold">{label}</T>{text ? <T kind="small">{text}</T> : null}</View>
+    <Switch accessibilityLabel={label} value={value} disabled={disabled} onValueChange={(on) => { buzz(); onChange(on); }} trackColor={{ true: C.on, false: C.graphite }} thumbColor={C.off} activeThumbColor={C.off} ios_backgroundColor={C.graphite} />
+  </Row>
+);
+// A row that opens another screen.
+export const Go = ({ icon, title, text, to, count }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={text ? `${title}. ${text}` : title} onPress={() => { buzz(); router.push(to); }} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+    <Row style={{ minHeight: 52 }}><Icon name={icon} color={C.gold} /><View style={{ flex: 1 }}><T kind="bold">{title}</T>{text ? <T kind="small">{text}</T> : null}</View>{count ? <Badge title={count} color={C.gold} /> : null}<Icon name="chevron-forward" size={18} color={C.ash} /></Row>
+  </Pressable>
+);
+export function ask(title, text, yes, go, no = 'Keep it') {
+  if (Platform.OS === 'web') { if (window.confirm(`${title}\n${text}`)) go(); return; }
+  Alert.alert(title, text, [{ text: no, style: 'cancel' }, { text: yes, style: 'destructive', onPress: go }]);
+}
+// Loads something for a screen and keeps the last answer visible while it refreshes.
+export function useLoad(job, deps) {
+  const [state, setState] = useState({ data: null, error: '', loading: true });
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    let here = true;
+    setState((old) => ({ ...old, loading: true, error: '' }));
+    const t = setTimeout(() => job().then(
+      (data) => here && setState({ data, error: '', loading: false }), (e) => here && setState((old) => ({ ...old, error: e.message, loading: false }))), turn ? 0 : 250);
+    return () => { here = false; clearTimeout(t); };
+  }, [...deps, turn]);
+  return { ...state, again: () => setTurn((n) => n + 1) };
+}
 export const Empty = ({ icon, title, text }) => (
   <View style={s.empty}><Icon name={icon} size={34} color={C.smoke} /><T kind="h2" style={{ textAlign: 'center' }}>{title}</T><T kind="small" style={{ textAlign: 'center', maxWidth: 280 }}>{text}</T></View>
 );

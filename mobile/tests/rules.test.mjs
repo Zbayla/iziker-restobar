@@ -159,3 +159,38 @@ test('the app talks to the same database as the website', () => {
   assert.ok(mine.includes(`'${box.window.IZIKER_CONFIG.supabaseUrl}'`));
   assert.ok(mine.includes(`'${box.window.IZIKER_CONFIG.supabaseAnonKey}'`));
 });
+
+test('admins change the menu; only what changed is sent', () => {
+  const s = state(), m = s.menu.find((x) => x.id === 'm1');
+  const form = { id: 'm1', name: m.name, category: m.category, station: m.station, price: String(m.price), stock: '', description: '', ingredients: m.ingredients.join(', '), soldOut: false };
+  assert.deepEqual(R.saveDish(s, admin, form, 'k').ops, []);
+  assert.deepEqual(R.saveDish(s, admin, { ...form, price: '9,50' }, 'k').ops[0].row, { price: 9.5 });
+  assert.match(R.saveDish(s, waiter, form, 'k').error, /admins/);
+  for (const bad of [{ price: 'abc' }, { price: '' }, { price: '-3' }, { name: ' ' }, { stock: '1.5' }, { name: 'duck BREAST' }]) assert.ok(R.saveDish(s, admin, { ...form, ...bad }, 'k').error, JSON.stringify(bad));
+  const more = run(s, R.saveDish(s, admin, { ...form, id: '', name: 'Lángos', price: '7', stock: '12', ingredients: 'Garlic, Cheese, Garlic' }, 'new'));
+  const made = more.menu.find((x) => x.name === 'Lángos');
+  assert.deepEqual([made.price, made.stock, made.soldOut, made.ingredients], [7, 12, false, ['Garlic', 'Cheese']]);
+  assert.equal(run(more, R.setSoldOut(more, admin, made.id, true)).menu.find((x) => x.id === made.id).soldOut, true);
+  assert.equal(run(more, R.removeDish(more, admin, made.id, NOW)).menu.some((x) => x.id === made.id), false);
+});
+test('messages go to the right people, never to locked accounts or yourself', () => {
+  const s = state();
+  s.staff.find((x) => x.id === 's3').off = true;
+  assert.deepEqual(R.sendMessage(s, admin, 'all', 'Hi', 'k').ops[0].rows.map((n) => n.to_staff), ['s2', 's4', 's5']);
+  assert.deepEqual(R.sendMessage(s, admin, 'server', 'Hi', 'k').ops[0].rows.map((n) => [n.to_staff, n.msg, n.id[0]]), [['s2', 'Anna: Hi', 'm']]);
+  assert.ok(R.sendMessage(s, admin, 'all', '  ', 'k').error);
+  assert.match(R.sendMessage(s, cook, 'all', 'Hi', 'k').error, /admins/);
+});
+test('the dashboard counts what is happening now', () => {
+  const now = R.rightNow(state(), NOW);
+  assert.deepEqual([now.dishes, now.drinks, now.late, now.ready, now.bookings], [5, 2, 1, 2, 1]);
+  assert.deepEqual(R.period('week', NOW), ['2027-01-09', '2027-01-15']);
+  const days = Array.from({ length: 90 }, (_, i) => ({ day: R.addDays('2026-10-01', i), revenue: 1, bills: 1 }));
+  assert.equal(R.bars(days).length, 13);
+  assert.equal(R.bars(days).reduce((n, b) => n + b.revenue, 0), 90);
+});
+test('alerts written by the database are marked, so the phone does not send them twice', () => {
+  const s = state(), p = R.sendOrder(s, waiter, 't4', [line('zz', 'm1')], 'k', NOW);
+  assert.deepEqual(p.ops.filter((o) => o.auto).map((o) => o.table), ['notes']);
+  assert.ok(R.sendMessage(s, admin, 'all', 'Hi', 'k').ops.every((o) => !o.auto));
+});

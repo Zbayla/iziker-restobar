@@ -62,3 +62,34 @@ export function demoState(now = Date.now()) {
     settings: { service: { id: 'service', happyHour: false }, print: { id: 'print', mode: 'off', via: 'dialog' } },
   };
 }
+
+// Made-up figures that stay the same for the same day.
+const day = (date) => {
+  const n = [...date].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7), weekend = [0, 5, 6].includes(new Date(date + 'T12:00:00Z').getUTCDay());
+  const bills = 18 + (n % 14) + (weekend ? 16 : 0);
+  return { day: date, bills, revenue: bills * (41 + (n % 17)) };
+};
+export function sampleReport(from, to) {
+  const days = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) days.push(day(d));
+  const revenue = days.reduce((a, d) => a + d.revenue, 0), bills = days.reduce((a, d) => a + d.bills, 0), part = (x) => Math.round(revenue * x);
+  return {
+    from, to, bills, revenue, tips: part(0.08), discounts: part(0.03), days,
+    items: [['Goulash soup', 0.62, 9], ['Duck breast', 0.44, 26], ['Aperol spritz', 0.41, 9], ['Mushroom risotto', 0.33, 19], ['Craft lager', 0.3, 6]].map(([name, x, price]) => ({ name, qty: Math.round(bills * x), revenue: Math.round(bills * x) * price })),
+    stations: { kitchen: part(0.68), bar: revenue - part(0.68) }, payments: { card: part(0.81), cash: revenue - part(0.81) },
+    staff: [{ id: 's2', name: 'Réka', bills: Math.ceil(bills * 0.54), revenue: part(0.56), tips: part(0.05) }, { id: 's3', name: 'Bálint', bills: bills - Math.ceil(bills * 0.54), revenue: revenue - part(0.56), tips: part(0.03) }],
+    bookings: { total: days.length * 6, guests: days.length * 19, noShow: Math.floor(days.length / 3), cancelled: Math.floor(days.length / 2) },
+  };
+}
+export function sampleHistory(text = '', now = Date.now()) {
+  const line = (name, qty, price) => ({ id: name, name, qty, price, status: 'served', note: '', removed: [] });
+  const all = [
+    ['Table 5', 'Réka', 95, [line('Duck breast', 2, 26), line('Tokaji (glass)', 2, 8), line('Chocolate fondant', 1, 9)], 'card', 8],
+    ['Table 1', 'Bálint', 190, [line('Goulash soup', 3, 9), line('Craft lager', 3, 6)], 'cash', 0], ['Bar 1', 'Réka', 260, [line('Old fashioned', 2, 13)], 'card', 3],
+  ].map(([tableLabel, serverName, ago, items, method, tip], i) => {
+    const total = items.reduce((a, x) => a + x.qty * x.price, 0);
+    return { id: 'past' + i, tableLabel, serverName, updatedAt: now - ago * 60000, items, subtotal: total, total, discountPct: 0, tip, paymentMethod: method, payments: [] };
+  });
+  const q = text.trim().toLowerCase(), orders = all.filter((o) => !q || [o.tableLabel, o.serverName, ...o.items.map((i) => i.name)].some((x) => x.toLowerCase().includes(q)));
+  return { total: orders.length, orders };
+}
