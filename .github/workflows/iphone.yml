@@ -45,7 +45,7 @@ jobs:
           xcodebuild -version
           xcodebuild -workspace ios/Restobar.xcworkspace -scheme Restobar -configuration Release \
             -sdk ${{ matrix.sdk }} -destination '${{ matrix.destination }}' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" COMPILER_INDEX_STORE_ENABLE=NO ARCHS=arm64 \
             > build.log 2>&1 || { grep -E 'error:|FAILED' build.log | head -40; tail -40 build.log; exit 1; }
       - name: Pack Restobar.ipa
         if: matrix.sdk == 'iphoneos'
