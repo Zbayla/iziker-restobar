@@ -94,7 +94,7 @@ export function Page({ title, children, action, refreshControl }) {
     <View style={s.page}>
       <View style={[s.column, { paddingTop: top + 10 }]}>
         <Row style={s.head}>
-          <View style={{ flex: 1, gap: 2 }}><T kind="h1" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>{title}</T><LinkState /></View>
+          <View style={{ flex: 1, gap: 2 }}><T kind="h1" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 23, lineHeight: 30 }}>{title}</T><LinkState /></View>
           {action}
           <View>
             <Round icon="notifications-outline" label={unread ? `Alerts, ${unread} new` : 'Alerts'} onPress={() => router.push('/alerts')} />
