@@ -10,7 +10,8 @@ import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
 import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
 import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
 import { start, useStore } from '../core/store';
-import { Toast } from '../ui/kit';
+import { Alarm, Toast } from '../ui/kit';
+import { useScreenOn } from '../ui/awake';
 import { C } from '../ui/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -18,6 +19,7 @@ SplashScreen.preventAutoHideAsync();
 export default function Layout() {
   const [fonts, fontError] = useFonts({ Syne_800ExtraBold, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold });
   const { ready, me } = useStore();
+  useScreenOn();
   const shown = ready && (fonts || fontError);
   useEffect(() => { start(); }, []);
   useEffect(() => { if (shown) SplashScreen.hideAsync(); }, [shown]);
@@ -50,6 +52,7 @@ export default function Layout() {
         </Stack.Protected>
       </Stack>
       <Toast />
+      <Alarm />
     </SafeAreaProvider>
   );
 }

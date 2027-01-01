@@ -194,3 +194,30 @@ test('alerts written by the database are marked, so the phone does not send them
   assert.deepEqual(p.ops.filter((o) => o.auto).map((o) => o.table), ['notes']);
   assert.ok(R.sendMessage(s, admin, 'all', 'Hi', 'k').ops.every((o) => !o.auto));
 });
+
+test('new orders and ready dishes ring until tapped, other alerts ring once', () => {
+  const before = state(), note = (id, to, msg) => ({ id, to, msg, t: '', read: false, createdAt: NOW });
+  const after = { ...before, notes: [...before.notes, note('a1', 's4', '⚠ Allergy note. Table 1: 2 new dishes'), note('a2', 's2', 'Table 4: 1× Duck breast ready'),
+    note('a3', 's4', '✖ Table 1: Duck breast cancelled'), note('m4', 's4', 'Anna: dinner is ready')] };
+  const ids = (me) => { const r = R.whatRings(before, after, me, true); return [r.alarms.map((a) => a.id), r.chimes.map((a) => a.id)]; };
+  assert.deepEqual(ids(cook), [['a1'], ['a3', 'm4']]);
+  assert.deepEqual(ids(waiter), [['a2'], []]);
+  assert.deepEqual(ids(barman), [[], []]);
+  assert.equal(R.noteTable(after, '⚠ Allergy note. Table 1: 2 new dishes').id, 't1');
+  assert.equal(R.noteKind({ id: 'a9', msg: 'Table 3: 1 new drink' }), 'new');
+});
+test('admins hear every order once, but not their own and not twice', () => {
+  const before = state(), sent = R.sendOrder(before, waiter, 't4', [line('q', 'm1', 2)], 'k', NOW);
+  const after = R.applyAll(before, sent.ops, NOW);
+  const r = R.whatRings(before, after, admin, true);
+  assert.deepEqual([r.alarms.length, r.chimes.map((c) => c.msg)], [0, ['Table 4, new order: 2× Goulash soup']]);
+  assert.deepEqual(R.whatRings(before, after, admin, false).chimes, []);
+  assert.deepEqual(R.whatRings(before, after, waiter, true).chimes, []);
+  assert.deepEqual(R.whatRings(after, after, admin, true).chimes, [], 'an order from this phone is already known');
+});
+test('kitchen and bar can look at the menu, but not change it', () => {
+  for (const p of [cook, barman]) {
+    assert.ok(R.ROLE_TABS[p.role].includes('dishes'));
+    assert.match(R.setSoldOut(state(), p, 'm1', true).error, /admins/);
+  }
+});

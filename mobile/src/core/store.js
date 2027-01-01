@@ -6,11 +6,12 @@ import { AppState, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { live, sample } from './backend';
 import { demoState } from './demo.mjs';
-import { applyAll, emptyState, merge, myNotes } from './rules.mjs';
+import { applyAll, emptyState, merge, myNotes, noteKind, whatRings } from './rules.mjs';
+import { chime, prefs, setPref, startRinging, stopRinging } from './ring';
 
 let base = emptyState(); // what the database last confirmed
 let pending = []; // changes still being saved
-let snapshot = { ready: false, me: null, demo: false, data: base, link: 'connecting', staff: null, toast: null, message: '', carts: {} };
+let snapshot = { ready: false, me: null, demo: false, data: base, link: 'connecting', staff: null, toast: null, message: '', carts: {}, alarms: [], prefs: prefs() };
 let backend = live;
 let since = 0, version = 0, mine = 0, took = 0, queue = Promise.resolve(), stopListening = null, pullTimer = null, toastTimer = null, session = 0;
 const listeners = new Set();
@@ -41,16 +42,43 @@ export const setCart = (tableId, change) => {
 
 const inLine = (job) => { const mine = session; const run = queue.then(() => (mine === session ? job() : undefined)); queue = run.catch(() => {}); return run; };
 
+/* ---------- ringing ---------- */
+
+function announce({ alarms, chimes }) {
+  if (chimes.length) {
+    buzz('alert');
+    toast(chimes.length === 1 ? chimes[0].msg : `${chimes.length} new alerts`, 'alert');
+    if (snapshot.prefs.ring && !alarms.length && !snapshot.alarms.length) chime();
+  }
+  // Somebody may have read an alert on another device meanwhile: then it stops here too.
+  const unread = new Set(base.notes.filter((n) => !n.read).map((n) => n.id));
+  const list = [...snapshot.alarms.filter((a) => unread.has(a.id)), ...alarms];
+  if (list.length !== snapshot.alarms.length || alarms.length) ringFor(list);
+}
+function ringFor(list) {
+  if (list.length && !snapshot.prefs.ring) { buzz('alert'); toast(list.at(-1).msg, 'alert'); list = []; }
+  set({ alarms: list });
+  if (list.length) { buzz('alert'); startRinging(() => buzz('alert')); } else stopRinging();
+}
+export const stopAlarm = () => ringFor([]);
+export function choose(name, value) {
+  set({ prefs: setPref(name, value) });
+  if (name === 'ring') { if (value) chime(); else stopAlarm(); }
+}
+// Shows and sounds exactly like a real one.
+export const testRing = () => {
+  set({ alarms: [{ id: 'test', kind: ['kitchen', 'bar'].includes(snapshot.me.role) ? 'new' : 'ready', msg: 'This is only a test.' }] });
+  buzz('alert');
+  startRinging(() => buzz('alert'));
+};
+
 function receive(data) {
   if (!data) return;
   const full = since === 0;
   if (!data.unchanged) {
-    const known = new Set(base.notes.map((n) => n.id));
+    const before = base;
     base = merge(base, data, full);
-    if (!full && snapshot.me) {
-      const fresh = myNotes(base, snapshot.me).filter((n) => !n.read && !known.has(n.id));
-      if (fresh.length) { buzz('alert'); toast(fresh.length === 1 ? fresh[0].msg : `${fresh.length} new alerts`, 'alert'); }
-    }
+    if (!full && snapshot.me) announce(whatRings(before, base, snapshot.me, snapshot.prefs.everything));
   }
   version = data.ver || version;
   if (data.now) since = Math.max(1, data.now - 2000);
@@ -110,10 +138,13 @@ export function act(planner, ...args) {
 function open(me) {
   const known = base.staff.find((x) => x.id === me.id);
   set({ me: known ? { id: me.id, role: me.role, name: known.name } : me, message: '' });
+  // Orders that came in just before this phone was opened still ring.
+  if (!snapshot.demo) announce({ chimes: [], alarms: myNotes(base, me).filter((n) => !n.read && n.createdAt > Date.now() - 300000 && noteKind(n) !== 'info').map((n) => ({ id: n.id, kind: noteKind(n), msg: n.msg })) });
   stopListening = backend.listen(soon, (ok) => { if (!snapshot.demo) set({ link: ok ? 'live' : 'connecting' }); if (ok) soon(); });
 }
 function close(message = '') {
   session += 1;
+  stopAlarm();
   if (stopListening) stopListening();
   clearTimeout(pullTimer);
   stopListening = null; pullTimer = null; pending = []; base = emptyState(); since = 0; version = 0; mine = 0; took = 0; queue = Promise.resolve();

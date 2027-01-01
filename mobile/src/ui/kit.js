@@ -3,8 +3,8 @@ import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, 
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { myNotes } from '../core/rules.mjs';
-import { buzz, useStore } from '../core/store';
+import { myNotes, noteTable } from '../core/rules.mjs';
+import { buzz, stopAlarm, useStore } from '../core/store';
 import { C, F } from './theme';
 
 export const WIDE = 720; // on an iPad or a computer the content stays a readable column
@@ -150,11 +150,36 @@ export function Sheet({ title, sub, children, footer }) {
       <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={[s.column, s.body, { paddingBottom: footer ? 24 : bottom + 32 }]}>{children}</ScrollView>
       {footer ? <View style={[s.footer, { paddingBottom: bottom + 12 }]}><View style={[s.column, { gap: 10 }]}>{footer}</View></View> : null}
       {/* iOS draws a sheet above everything else, so messages need their own place inside it. */}
-      {Platform.OS === 'ios' ? <Toast inSheet /> : null}
+      {Platform.OS === 'ios' ? <><Toast inSheet /><Alarm /></> : null}
     </View>
   );
 }
 export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+// Rings until somebody taps: new orders for the kitchen and bar, ready dishes for the waiter.
+export function Alarm() {
+  const { alarms, data } = useStore();
+  const a = alarms[0];
+  if (!a) return null;
+  const isNew = a.kind === 'new', table = noteTable(data, a.msg);
+  const open = () => {
+    stopAlarm();
+    if (router.canDismiss()) router.dismissAll();
+    router.navigate(isNew ? '/' : table ? `/table/${table.id}` : '/floor');
+  };
+  return (
+    <View style={s.alarm} accessibilityViewIsModal accessibilityRole="alert" accessibilityLiveRegion="assertive">
+      <View style={s.alarmCard}>
+        <View style={s.alarmIcon}><Icon name={isNew ? 'receipt' : 'notifications'} size={34} color={C.black} /></View>
+        <T kind="small" color={C.gold}>{isNew ? 'New order' : 'Ready to pick up'}</T>
+        <T kind="h1" style={{ textAlign: 'center' }}>{table ? table.label : 'Restobar'}</T>
+        <T style={{ textAlign: 'center' }}>{table ? a.msg.replace(`${table.label}: `, '') : a.msg}</T>
+        {alarms.length > 1 ? <T kind="small">+ {alarms.length - 1} more</T> : null}
+        <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 8 }}><Btn title={isNew ? 'Open the order' : 'On my way'} onPress={open} /><Btn tone="glass" title="Stop ringing" onPress={stopAlarm} /></View>
+      </View>
+    </View>
+  );
+}
 
 export function Toast({ inSheet }) {
   const { toast } = useStore();
@@ -180,6 +205,9 @@ export function useBusy() {
 }
 
 const s = StyleSheet.create({
+  alarm: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 50, backgroundColor: 'rgba(0,0,0,0.82)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  alarmCard: { width: '100%', maxWidth: 380, alignItems: 'center', gap: 8, padding: 24, borderRadius: 26, borderWidth: 1, borderColor: C.gold, backgroundColor: C.carbon },
+  alarmIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   text: { fontFamily: F.text, fontSize: 16, lineHeight: 22, color: C.off }, mid: { fontFamily: F.mid, fontSize: 16, color: C.off }, bold: { fontFamily: F.bold, fontSize: 16, color: C.off },
   small: { fontFamily: F.text, fontSize: 14, lineHeight: 19, color: C.ash }, h1: { fontFamily: F.head, fontSize: 28, lineHeight: 34, color: C.off }, h2: { fontFamily: F.head, fontSize: 18, lineHeight: 24, color: C.off },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 }, card: { backgroundColor: C.raised, borderRadius: 18, borderWidth: 1, borderColor: C.hair, padding: 14, gap: 10 },

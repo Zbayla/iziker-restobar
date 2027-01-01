@@ -15,8 +15,8 @@ export const QUICK_NOTES = ['Nut allergy', 'Gluten-free', 'Lactose-free', 'No on
 export const ROLE_LABEL = { admin: 'Admin', server: 'Waiter', kitchen: 'Kitchen', bar: 'Bar' };
 export const ROLE_TABS = {
   server: ['floor', 'orders', 'bookings'],
-  kitchen: ['kitchen', 'floor'],
-  bar: ['bar', 'floor'],
+  kitchen: ['kitchen', 'floor', 'dishes'],
+  bar: ['bar', 'floor', 'dishes'],
   admin: ['manage', 'floor', 'orders', 'kitchen', 'bar', 'bookings'],
 };
 export const TIME_ZONE = 'Europe/Budapest';
@@ -366,6 +366,34 @@ export const myNotes = (s, me) => s.notes.filter((n) => n.to === me.id);
 export function readNotes(s, me) {
   const ids = myNotes(s, me).filter((n) => !n.read).map((n) => n.id);
   return plan(ids.length ? [update('notes', ids, { read: true })] : []);
+}
+
+/* ---------- what should ring ---------- */
+
+const PLAIN = /^(⚠ Allergy note\. |✎ |✖ )/;
+// Messages people write (their id starts with "m") are never taken for an order.
+export const noteKind = ({ id, msg }) => (id[0] === 'm' ? 'info' : /: \d+ new (dish|drink)(es|s)?$/.test(msg) ? 'new' : /: .+ ready$/.test(msg) && !/^[✎✖]/.test(msg) ? 'ready' : 'info');
+export const noteTable = (s, msg) => s.tables.find((t) => msg.replace(PLAIN, '').startsWith(t.label + ': '));
+// Compares what this phone knew with what just arrived. alarms ring until somebody taps, chimes ring once.
+// Admins can also hear (once) every order and ready dish that is meant for somebody else.
+export function whatRings(before, after, me, everything = false) {
+  const known = new Set(before.notes.map((n) => n.id));
+  const fresh = myNotes(after, me).filter((n) => !n.read && !known.has(n.id)).map((n) => ({ id: n.id, kind: noteKind(n), msg: n.msg }));
+  const alarms = fresh.filter((n) => n.kind !== 'info'), chimes = fresh.filter((n) => n.kind === 'info');
+  if (everything && me.role === 'admin') {
+    const was = new Map(before.items.map((i) => [i.id, i.status])), groups = new Map();
+    for (const i of after.items) {
+      const kind = i.status === 'received' && !was.has(i.id) ? 'new' : i.status === 'ready' && was.get(i.id) !== 'ready' ? 'ready' : '';
+      if (!kind) continue;
+      const t = tableOf(after, i.tableId), key = kind + i.tableId;
+      if (kind === 'ready' && alarms.some((a) => a.kind === 'ready' && noteTable(after, a.msg) === t)) continue;
+      const g = groups.get(key) || { id: 'x' + key, kind: 'info', label: t ? t.label : 'An order', verb: kind === 'new' ? 'new order' : 'ready', list: [] };
+      g.list.push(`${i.qty}× ${i.name}`);
+      groups.set(key, g);
+    }
+    for (const g of groups.values()) chimes.push({ id: g.id, kind: g.kind, msg: `${g.label}, ${g.verb}: ${g.list.join(', ')}` });
+  }
+  return { alarms, chimes };
 }
 
 /* ---------- running the restaurant (admins) ---------- */

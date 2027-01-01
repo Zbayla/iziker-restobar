@@ -5,7 +5,7 @@ import { useStore } from '../../core/store';
 import { Icon } from '../../ui/kit';
 import { C, F } from '../../ui/theme';
 
-const TABS = [['manage', 'Manage', 'stats-chart'], ['floor', 'Floor', 'grid'], ['orders', 'Orders', 'receipt'], ['kitchen', 'Kitchen', 'flame'], ['bar', 'Bar', 'wine'], ['bookings', 'Bookings', 'calendar']];
+const TABS = [['manage', 'Manage', 'stats-chart'], ['floor', 'Floor', 'grid'], ['orders', 'Orders', 'receipt'], ['kitchen', 'Kitchen', 'flame'], ['bar', 'Bar', 'wine'], ['bookings', 'Bookings', 'calendar'], ['dishes', 'Menu', 'book']];
 
 export default function TabLayout() {
   const { me, data } = useStore();

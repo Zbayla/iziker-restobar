@@ -8,8 +8,8 @@ and the other way round, usually within a second. `tests/rules.test.mjs` checks 
 | Role | Screens |
 |---|---|
 | Waiter | Floor, Orders, Bookings |
-| Kitchen | Kitchen, Floor |
-| Bar | Bar, Floor |
+| Kitchen | Kitchen, Floor, Menu |
+| Bar | Bar, Floor, Menu |
 | Admin | Manage, and all of the above |
 
 *Manage* is the admin dashboard: what is happening now, figures for up to 90 days, menu and stock, staff accounts and PINs, past orders, messages to the team
@@ -47,5 +47,5 @@ npm run check    # builds the iPhone and web versions
 
 ## Not included yet
 
-- Alerts while this app is closed. Apple needs a paid developer account for those. The website on the iPhone's Home Screen can do it for free.
+- Ringing while this app is closed or the phone is locked. Apple needs a paid developer account for those. The website on the iPhone's Home Screen can do it for free.
 - Printing from the phone. It works only when the web app's printing is set to the printer bridge.
