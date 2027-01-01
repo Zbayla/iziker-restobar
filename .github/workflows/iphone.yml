@@ -18,14 +18,14 @@ concurrency:
 jobs:
   build:
     name: ${{ matrix.name }}
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: Restobar.ipa, sdk: iphoneos, destination: generic/platform=iOS }
-          - { name: Opens in a simulator, sdk: iphonesimulator, destination: generic/platform=iOS Simulator }
+          - { name: Restobar.ipa on macos-26-intel, os: macos-26-intel, sdk: iphoneos, destination: generic/platform=iOS }
+          - { name: Restobar.ipa on macos-15-intel, os: macos-15-intel, sdk: iphoneos, destination: generic/platform=iOS }
     defaults:
       run:
         working-directory: mobile
@@ -36,6 +36,8 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
+      - name: Use the newest Xcode 26
+        run: echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer" >> "$GITHUB_ENV"
       - run: npm ci
       - name: Create the iPhone project
         run: npx expo prebuild --platform ios
@@ -68,7 +70,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.sdk == 'iphoneos'
         with:
-          name: ${{ matrix.sdk }}
+          name: ${{ matrix.os }}
           path: mobile/out/*
           retention-days: 7
           if-no-files-found: error
