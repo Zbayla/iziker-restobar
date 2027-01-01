@@ -79,10 +79,10 @@ select pg_temp.fails('visitors cannot save anything', $$select save_changes('[]'
 -- The queue.
 set role authenticated; select pg_temp.as_user('s1', 'kitchen') \g /dev/null
 \set key 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U'
-select pg_temp.fails('only real push services are accepted', format('select alerts_on(%L, %L, %L)', 'https://evil.example/x', :'key', 'tBHItJI5svbpez7KI4CCXg'), '23514');
+select pg_temp.fails('only real push services are accepted', format('select alerts_on(%L, %L, %L)', 'https://evil.example/x', :'key', 'AAAAAAAAAAAAAAAAAAAAAA'), '23514');
 select pg_temp.fails('... also when written directly', format('insert into devices (token, staff_id, role, p256dh, auth) values (%L, %L, %L, %L, %L)', 'https://evil.example/fcm.googleapis.com/', 's1', 'kitchen', :'key', 'x'), '23514');
-select alerts_on('https://fcm.googleapis.com/fcm/send/one', :'key', 'tBHItJI5svbpez7KI4CCXg') \g /dev/null
-select alerts_on('https://web.push.apple.com/two', :'key', 'tBHItJI5svbpez7KI4CCXg') \g /dev/null
+select alerts_on('https://fcm.googleapis.com/fcm/send/one', :'key', 'AAAAAAAAAAAAAAAAAAAAAA') \g /dev/null
+select alerts_on('https://web.push.apple.com/two', :'key', 'AAAAAAAAAAAAAAAAAAAAAA') \g /dev/null
 reset role; select set_config('request.jwt.claims', '', false) \g /dev/null
 insert into notes (id, to_staff, msg) values ('mq1', 's1', 'Hello');
 select pg_temp.ok('one queue row per device', (select count(*) from push_queue where payload ->> 'id' = 'mq1') = 2);
@@ -96,7 +96,7 @@ select pg_temp.ok('... and is taken again', jsonb_array_length(push_take(10)) = 
 update push_queue set next_at = now() where sent_at is null; update notes set read = true where id = 'mq1';
 select pg_temp.ok('an alert that was already read is not pushed', push_take(10) = '[]'::jsonb);
 set role authenticated; select pg_temp.as_user('s2', 'bar') \g /dev/null
-select alerts_on('https://fcm.googleapis.com/fcm/send/one', :'key', 'tBHItJI5svbpez7KI4CCXg') \g /dev/null
+select alerts_on('https://fcm.googleapis.com/fcm/send/one', :'key', 'AAAAAAAAAAAAAAAAAAAAAA') \g /dev/null
 reset role;
 select pg_temp.ok('a shared tablet belongs to the last person signed in', (select staff_id from devices where token like '%/one') = 's2');
 
