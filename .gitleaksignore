@@ -1,0 +1,5 @@
+# Sample push value from public documentation, used with fake devices in a test. It opens nothing.
+2a7b79596fe9ce0f8e9417e808aea732910389c3:supabase/tests/check.sql:generic-api-key:82
+2a7b79596fe9ce0f8e9417e808aea732910389c3:supabase/tests/check.sql:generic-api-key:84
+2a7b79596fe9ce0f8e9417e808aea732910389c3:supabase/tests/check.sql:generic-api-key:85
+2a7b79596fe9ce0f8e9417e808aea732910389c3:supabase/tests/check.sql:generic-api-key:99

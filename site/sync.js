@@ -128,7 +128,7 @@
     if (data.shifts && (full || data.shifts.length)) { data.shifts.forEach((s) => { S.sch[s.id] = s.d; }); }
     if (data.shiftTypes && data.shiftTypes[0] && data.shiftTypes[0].list) rep(SH, data.shiftTypes[0].list);
     if (data.notes) {
-      const rows = data.notes.map((n) => ({ id: n.id, to: n.to, msg: n.msg, t: n.t, read: !!n.read }));
+      const rows = data.notes.map((n) => ({ id: n.id, to: n.to, msg: String(n.msg).replace(/&/g, '&amp;').replace(/</g, '&lt;'), t: n.t, read: !!n.read }));
       if (full) rep(S.notes, rows);
       else rows.forEach((n) => { const i = S.notes.findIndex((x) => x.id === n.id); if (i >= 0) S.notes[i] = n; else S.notes.unshift(n); });
     }
@@ -161,12 +161,15 @@
     const { data, error } = await sb.rpc('dashboard_stats');
     if (!error && data) S.dash = data;
   }
-  // Many change signals in a burst become one pull.
-  let pullT = null;
-  const soon = () => { if (pullT) return; pullT = setTimeout(() => { pullT = null; run(async () => { await flush(); await pull(); }); }, 350); };
+  // Many change signals in a burst become one pull. Screens do not all ask at the same moment, and wait longer when the
+  // server is slow to answer, so a full restaurant never overloads the database.
+  let pullT = null, took = 0;
+  const soon = () => { if (pullT) return; pullT = setTimeout(() => { pullT = null; run(async () => { await flush(); await pull(); }); }, 200 + Math.random() * (600 + Math.min(10000, 8 * took))); };
   async function pull() {
     fresh = null;
+    const began = Date.now();
     const { data, error } = await sb.rpc('sync_delta', { since_ms: since, client_ver: ver });
+    took = Date.now() - began;
     if (error) throw error;
     const full = since === 0;
     if (!(data && data.unchanged)) apply(data, full);
@@ -256,12 +259,10 @@
         if (error) throw error;
       } else up('orders', o.id, row);
     }
-    let pushNeeded = false;
     const newItems = [], later = [];
     if (yes('items')) for (const i of S.items) {
       const id = String(i.id);
       if (!changed(snap.items, id, i)) continue;
-      if (!snap.items[id] || i.status === 'ready') pushNeeded = true;
       const row = { order_id: i.orderId, table_id: i.tableId, menu_id: i.menuId || null, name: i.name, qty: i.qty, price: i.price, station: i.station, note: i.note || '', seat: i.seat || 0, status: i.status, edited: !!i.edited, printed: !!i.printed, served_by: i.by || null, removed: i.removed || [] };
       if (!snap.items[id]) {
         // New lines always start as 'received' (database rule); a later status is applied right after.
@@ -327,8 +328,6 @@
     await pushAll(PK);
     take(); fresh = null;
     setB('Live', '#34C759');
-    // Phone alerts only when new lines or ready dishes were saved.
-    if (pushNeeded) sb.functions.invoke('push-dispatch', { body: {} }).catch(() => {});
   }
 
   async function start(user) {
@@ -349,7 +348,56 @@
       chan.subscribe((s) => setB(s === 'SUBSCRIBED' ? 'Live' : 'Reconnecting\u2026', s === 'SUBSCRIBED' ? '#34C759' : '#FFD60A'));
     }
     starting = false; render();
+    alertsKeep();
   }
+
+  // The database writes every alert (new, ready, changed, cancelled) together with the change itself, the same for all
+  // versions of Restobar, so this screen no longer sends its own.
+  ping = function () {};
+
+  // Alerts while Restobar is closed. On iPhone this works once Restobar is on the Home Screen.
+  const push = { can: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window, on: false, busy: false };
+  const iPhone = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
+  const worker = async () => { await navigator.serviceWorker.register('sw.js'); return navigator.serviceWorker.ready; };
+  const register = async (sub) => {
+    const k = sub.toJSON();
+    const { error } = await sb.rpc('alerts_on', { p_token: k.endpoint, p_p256dh: k.keys.p256dh, p_auth: k.keys.auth });
+    if (error) throw error;
+    push.on = window.__izPush = true;
+  };
+  async function alertsKeep() {
+    if (!push.can || Notification.permission !== 'granted') return;
+    try { const sub = await (await worker()).pushManager.getSubscription(); if (sub && ses) { await register(sub); render(); } } catch (e) { console.warn('alerts', e); }
+  }
+  async function alertsOff() {
+    if (!push.on) return;
+    push.on = window.__izPush = false;
+    try { const sub = await (await worker()).pushManager.getSubscription(); if (sub) await sb.rpc('alerts_off', { p_token: sub.endpoint }); } catch (e) { console.warn('alerts', e); }
+  }
+  window.izAlerts = async () => {
+    if (push.busy) return;
+    if (!push.can) return toast(iPhone ? 'On iPhone: tap Share, then Add to Home Screen, and open Restobar from there' : 'This browser cannot show alerts while it is closed');
+    push.busy = true;
+    try {
+      if (push.on) {
+        await alertsOff();
+        const sub = await (await worker()).pushManager.getSubscription(); if (sub) await sub.unsubscribe();
+        toast('Alerts are off on this device');
+      } else if (await Notification.requestPermission() !== 'granted') toast('Alerts are blocked. Allow them in the settings of this browser.');
+      else {
+        const reg = await worker();
+        const { data, error } = await sb.functions.invoke('push-dispatch', { body: { action: 'key' } });
+        if (error || !data.key) throw error || new Error('No key');
+        const old = await reg.pushManager.getSubscription(); if (old) await old.unsubscribe();
+        await register(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: data.key }));
+        toast('Alerts are on, also when Restobar is closed');
+      }
+    } catch (e) { console.error(e); toast('Alerts could not be changed. Try again.'); }
+    push.busy = false; render();
+  };
+  const _pmA = pmenu; pmenu = function () {
+    return _pmA().replace('<button class="btn danger"', `<button class="btn glass" style="justify-content:space-between" role="switch" aria-checked="${push.on}" onclick="izAlerts()"><span>Alerts when closed</span><span class="sw ${push.on ? 'on' : ''}" style="pointer-events:none"><i></i></span></button><button class="btn danger"`);
+  };
 
   login = function () {
     const s = STAFF.find((x) => x[0] === S.pick);
@@ -427,7 +475,11 @@
   });
   const _rs = render; render = function () {
     _rs();
-    if (!S.me && ses && !starting) { ses = null; chan = null; sb.auth.signOut(); }
+    if (!S.me && ses && !starting) {
+      const old = chan; ses = null; chan = null;
+      // Only this screen signs out: the same person stays signed in on their phone.
+      run(async () => { if (old) await sb.removeChannel(old); await alertsOff(); await sb.auth.signOut({ scope: 'local' }); });
+    }
     clearTimeout(pt); pt = setTimeout(() => run(flush), 400);
   };
   _rsRef = render;

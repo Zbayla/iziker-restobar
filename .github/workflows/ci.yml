@@ -26,6 +26,28 @@ jobs:
         run: python3 .github/scripts/check_site.py site
       - name: Every referenced file exists
         run: python3 .github/scripts/check_refs.py site
+      - name: Push alerts are encrypted and signed correctly
+        run: node --test supabase/tests/webpush.test.mjs
+
+  mobile:
+    name: Mobile app
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Ordering, bill and booking rules
+        run: npm test
+      - name: iPhone and web versions build
+        run: npm run check
 
   secrets-scan:
     name: Secret scan

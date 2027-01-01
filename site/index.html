@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>iziker Restobar</title><meta name="theme-color" content="#0A0A0C"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>iziker Restobar</title><meta name="theme-color" content="#0A0A0C"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Syne:wght@800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="iz-ui.css"><script src="iz-ui.js"></script>
 <style>
@@ -759,7 +759,7 @@ function alCheck(){if(!S.me){AL.seen=null;AL.who=null;if(AL.q.length)alAck();ret
  if(r==='kitchen'||r==='bar'){const by={};S.items.filter(i=>i.station===r&&i.status==='received'&&!AL.seen[i.id]).forEach(i=>(by[i.tableId]=by[i.tableId]||[]).push(i));Object.entries(by).forEach(([tid,l])=>nw.push({kind:'new',st:r,tid,t:elx(tid).label+': '+l.reduce((a,i)=>a+i.qty,0)+' new '+(l.reduce((a,i)=>a+i.qty,0)>1?(r==='bar'?'drinks':'dishes'):(r==='bar'?'drink':'dish')),d:l.map(i=>`${i.qty}× ${esc(i.name)}${(i.removed||[]).length?' <b>(no '+esc(i.removed.join(', no ').toLowerCase())+')</b>':''}${i.note?' · ⚠ '+esc(i.note):''}`).join('<br>')}))}
  else{const mineT=id=>{const t=el(id),o=openOrd(id);return t&&(t.serverId===me||(!t.serverId&&o&&o.by===me))};const by={};S.items.filter(i=>i.status==='ready'&&AL.seen[i.id]!=='ready'&&mineT(i.tableId)).forEach(i=>(by[i.tableId]=by[i.tableId]||[]).push(i));Object.entries(by).forEach(([tid,l])=>nw.push({kind:'ready',st:l[0].station,tid,t:elx(tid).label+': ready at the '+([...new Set(l.map(i=>i.station))].length>1?'pass':l[0].station==='bar'?'bar':'kitchen'),d:l.map(i=>`${i.qty}× ${esc(i.name)}${(i.removed||[]).length?' <b>(no '+esc(i.removed.join(', no ').toLowerCase())+')</b>':''}`).join('<br>')}))}
  AL.seen=now;if(!nw.length||!AL.on)return;AL.q.push(...nw);alShow();alStart();
- try{if(document.hidden&&'Notification'in window&&Notification.permission==='granted')new Notification(nw[0].t,{body:nw[0].d.replace(/<[^>]+>/g,' '),tag:'iz-'+nw[0].tid,requireInteraction:true})}catch(e){}}
+ try{if(document.hidden&&!window.__izPush&&'Notification'in window&&Notification.permission==='granted')new Notification(nw[0].t,{body:nw[0].d.replace(/<[^>]+>/g,' '),tag:'iz-'+nw[0].tid,requireInteraction:true})}catch(e){}}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&AL.q.length)alAck()});
 const _rAL=render;render=function(){_rAL();alCheck();alSndHint()};
 setInterval(alCheck,2000);
