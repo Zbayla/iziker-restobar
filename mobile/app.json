@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Restobar",
+    "slug": "iziker-restobar",
+    "scheme": "restobar",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A0A0C",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.iziker.restobar"
+    },
+    "android": {
+      "package": "com.iziker.restobar",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0B0B",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "backgroundColor": "#0B0B0B"
+        }
+      ]
+    ]
+  }
+}

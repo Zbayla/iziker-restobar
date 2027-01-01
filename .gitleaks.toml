@@ -1,8 +1,8 @@
-# The Supabase *anon* key in site/config.js is public by design (it ships to every browser
+# The Supabase *anon* key in site/config.js and mobile/src/config.js is public by design (it ships to every browser
 # and Row Level Security protects the data). Never commit the service_role key.
 [extend]
 useDefault = true
 
 [allowlist]
 description = "Public Supabase anon key"
-paths = ['''site/config\.js''']
+paths = ['''site/config\.js''', '''mobile/src/config\.js''']
