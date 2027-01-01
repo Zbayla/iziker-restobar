@@ -25,6 +25,7 @@
       "output": "single"
     },
     "plugins": [
+      "./plugins/no-push.js",
       "expo-router",
       "expo-sqlite",
       "expo-font",
@@ -41,7 +42,7 @@
         {
           "microphonePermission": false,
           "recordAudioAndroid": false,
-          "enableBackgroundPlayback": false
+          "enableBackgroundPlayback": true
         }
       ]
     ]

@@ -22,8 +22,10 @@ export default function Me() {
       <Card>
         <Toggle label={station ? 'Ring for new orders' : 'Ring for ready dishes'} text="Rings until you tap, also when the phone is on silent" value={prefs.ring} onChange={(on) => choose('ring', on)} />
         {me.role === 'admin' ? <Toggle label="Ring once for every order" text="New orders and ready dishes of the whole restaurant" value={prefs.ring && prefs.everything} disabled={!prefs.ring} onChange={(on) => choose('everything', on)} /> : null}
-        <Toggle label="Keep the screen on" text="A phone that falls asleep cannot ring" value={prefs.awake ?? station} onChange={(on) => choose('awake', on)} />
-        <Btn small tone="glass" icon="volume-high-outline" title="Test the ring" onPress={testRing} />
+        <Toggle label="Ring while the phone is locked" text="Keeps listening in the background. Uses some battery. Sign out after your shift to stop it." value={prefs.ring && prefs.locked} disabled={!prefs.ring} onChange={(on) => choose('locked', on)} />
+        <Toggle label="Keep the screen on" text="For a phone that stays on the counter" value={prefs.awake ?? station} onChange={(on) => choose('awake', on)} />
+        <Btn small tone="glass" icon="volume-high-outline" title="Test the ring" onPress={() => testRing()} />
+        {prefs.ring && prefs.locked ? <Btn small tone="glass" icon="lock-closed-outline" title="Test it locked, in 10 seconds" onPress={() => testRing(true)} /> : null}
       </Card>
       {demo ? null : <Card><T kind="bold">Alerts while the app is closed</T><T kind="small">This app alerts you while it is open. To get alerts on a locked phone too, open restobar.iziker.com in Safari, tap Share, then Add to Home Screen. Open it from there and switch on “Alerts when closed” in your profile menu.</T></Card>}
       {demo ? <View style={{ gap: 8 }}><T kind="small">Try another job</T><Wrap>{data.staff.map((p) => <Chip key={p.id} title={`${p.name}, ${ROLE_LABEL[p.role]}`} on={p.id === me.id} onPress={() => { startDemo(p.id); router.dismissTo('/'); }} />)}</Wrap></View> : null}

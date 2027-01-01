@@ -47,5 +47,7 @@ npm run check    # builds the iPhone and web versions
 
 ## Not included yet
 
-- Ringing while this app is closed or the phone is locked. Apple needs a paid developer account for those. The website on the iPhone's Home Screen can do it for free.
+- Ringing after the app was swiped away or the phone was restarted. Until it is opened again it hears nothing; about four minutes later a message on the phone says so. Real push needs a paid Apple developer account.
+
+While somebody is signed in, the app rings with the phone locked too. It keeps itself running by playing a sound nobody can hear (`src/core/ring.js`). Apple does not accept that in the App Store: use real push before publishing there.
 - Printing from the phone. It works only when the web app's printing is set to the printer bridge.

@@ -7,13 +7,13 @@ import * as Haptics from 'expo-haptics';
 import { live, sample } from './backend';
 import { demoState } from './demo.mjs';
 import { applyAll, emptyState, merge, myNotes, noteKind, whatRings } from './rules.mjs';
-import { chime, prefs, setPref, startRinging, stopRinging } from './ring';
+import { chime, lockScreen, onDuty, prefs, setDuty, setPref, startRinging, stopRinging } from './ring';
 
 let base = emptyState(); // what the database last confirmed
 let pending = []; // changes still being saved
 let snapshot = { ready: false, me: null, demo: false, data: base, link: 'connecting', staff: null, toast: null, message: '', carts: {}, alarms: [], prefs: prefs() };
 let backend = live;
-let since = 0, version = 0, mine = 0, took = 0, queue = Promise.resolve(), stopListening = null, pullTimer = null, toastTimer = null, session = 0;
+let since = 0, version = 0, mine = 0, took = 0, queue = Promise.resolve(), stopListening = null, pullTimer = null, toastTimer = null, testTimer = null, session = 0;
 const listeners = new Set();
 
 const set = (change) => { snapshot = { ...snapshot, ...change }; listeners.forEach((f) => f()); };
@@ -48,29 +48,33 @@ function announce({ alarms, chimes }) {
   if (chimes.length) {
     buzz('alert');
     toast(chimes.length === 1 ? chimes[0].msg : `${chimes.length} new alerts`, 'alert');
-    if (snapshot.prefs.ring && !alarms.length && !snapshot.alarms.length) chime();
+    if (snapshot.prefs.ring && !alarms.length && !snapshot.alarms.length) { chime(); lockScreen(chimes.length === 1 ? chimes[0].msg : `${chimes.length} new alerts`); }
   }
   // Somebody may have read an alert on another device meanwhile: then it stops here too.
   const unread = new Set(base.notes.filter((n) => !n.read).map((n) => n.id));
-  const list = [...snapshot.alarms.filter((a) => unread.has(a.id)), ...alarms];
-  if (list.length !== snapshot.alarms.length || alarms.length) ringFor(list);
+  const list = [...snapshot.alarms.filter((a) => a.id === 'test' || unread.has(a.id)), ...alarms];
+  if (alarms.length || (snapshot.alarms.length && !list.length)) ringFor(list);
+  else if (list.length !== snapshot.alarms.length) set({ alarms: list });
 }
 function ringFor(list) {
   if (list.length && !snapshot.prefs.ring) { buzz('alert'); toast(list.at(-1).msg, 'alert'); list = []; }
   set({ alarms: list });
-  if (list.length) { buzz('alert'); startRinging(() => buzz('alert')); } else stopRinging();
+  if (list.length) { buzz('alert'); startRinging(() => buzz('alert')); lockScreen(list.at(-1).msg + (list.length > 1 ? ` (+${list.length - 1} more)` : '')); } else stopRinging();
 }
 export const stopAlarm = () => ringFor([]);
 export function choose(name, value) {
   set({ prefs: setPref(name, value) });
   if (name === 'ring') { if (value) chime(); else stopAlarm(); }
+  listenWhileLocked();
 }
-// Shows and sounds exactly like a real one.
-export const testRing = () => {
-  set({ alarms: [{ id: 'test', kind: ['kitchen', 'bar'].includes(snapshot.me.role) ? 'new' : 'ready', msg: 'This is only a test.' }] });
-  buzz('alert');
-  startRinging(() => buzz('alert'));
-};
+const listenWhileLocked = () => setDuty(!!snapshot.me && snapshot.prefs.ring && snapshot.prefs.locked);
+// Shows and sounds exactly like a real one. Later: time to lock the phone first.
+export function testRing(later) {
+  clearTimeout(testTimer);
+  if (later) { toast('Lock the phone now. It rings in 10 seconds.', 'good'); testTimer = setTimeout(() => testRing(), 10000); return; }
+  if (!snapshot.me) return;
+  ringFor([{ id: 'test', kind: ['kitchen', 'bar'].includes(snapshot.me.role) ? 'new' : 'ready', msg: 'This is only a test.' }]);
+}
 
 function receive(data) {
   if (!data) return;
@@ -138,6 +142,7 @@ export function act(planner, ...args) {
 function open(me) {
   const known = base.staff.find((x) => x.id === me.id);
   set({ me: known ? { id: me.id, role: me.role, name: known.name } : me, message: '' });
+  listenWhileLocked();
   // Orders that came in just before this phone was opened still ring.
   if (!snapshot.demo) announce({ chimes: [], alarms: myNotes(base, me).filter((n) => !n.read && n.createdAt > Date.now() - 300000 && noteKind(n) !== 'info').map((n) => ({ id: n.id, kind: noteKind(n), msg: n.msg })) });
   stopListening = backend.listen(soon, (ok) => { if (!snapshot.demo) set({ link: ok ? 'live' : 'connecting' }); if (ok) soon(); });
@@ -150,6 +155,7 @@ function close(message = '') {
   stopListening = null; pullTimer = null; pending = []; base = emptyState(); since = 0; version = 0; mine = 0; took = 0; queue = Promise.resolve();
   backend = live;
   set({ me: null, demo: false, carts: {}, data: base, link: 'connecting', message });
+  listenWhileLocked();
 }
 function expired() { if (snapshot.me) close('Your sign-in expired. Enter your PIN again.'); }
 
@@ -214,8 +220,8 @@ export async function start() {
   } catch { set({ message: 'No connection. Sign in again when you are online.' }); }
   set({ ready: true });
   if (!snapshot.me) loadStaff();
-  AppState.addEventListener('change', (s) => { backend.awake(s === 'active'); if (s === 'active' && snapshot.me) soon(); });
+  AppState.addEventListener('change', (s) => { backend.awake(s === 'active' || onDuty()); if (s === 'active' && snapshot.me) soon(); });
   // A safety net: often while the instant connection is down, now and then while it works.
   let beat = 0;
-  setInterval(() => { beat += 1; if (snapshot.me && !snapshot.demo && AppState.currentState !== 'background' && (snapshot.link !== 'live' || beat % 3 === 0)) soon(); }, 20000);
+  setInterval(() => { beat += 1; if (snapshot.me && !snapshot.demo && (AppState.currentState !== 'background' || onDuty()) && (snapshot.link !== 'live' || beat % 3 === 0)) soon(); }, 20000);
 }
