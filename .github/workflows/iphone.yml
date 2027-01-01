@@ -1,0 +1,73 @@
+# Compiles the phone app into Restobar.ipa on a GitHub Mac, and opens it in an iPhone simulator to prove that it starts.
+# The file is not signed: the tool that installs it (AltServer, Sideloadly, TestFlight) signs it with your Apple account.
+name: iPhone app
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main, 'dependabot/**']
+    paths: ['mobile/**', '.github/workflows/iphone.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Restobar.ipa, sdk: iphoneos, destination: generic/platform=iOS }
+          - { name: Opens in a simulator, sdk: iphonesimulator, destination: generic/platform=iOS Simulator }
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Create the iPhone project
+        run: npx expo prebuild --platform ios
+      - name: Compile
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -workspace ios/Restobar.xcworkspace -scheme Restobar -configuration Release \
+            -sdk ${{ matrix.sdk }} -destination '${{ matrix.destination }}' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" COMPILER_INDEX_STORE_ENABLE=NO \
+            > build.log 2>&1 || { grep -E 'error:|FAILED' build.log | head -40; tail -40 build.log; exit 1; }
+      - name: Pack Restobar.ipa
+        if: matrix.sdk == 'iphoneos'
+        run: |
+          app=build/Build/Products/Release-iphoneos/Restobar.app
+          test -s "$app/main.jsbundle"
+          mkdir -p out/Payload && cp -R "$app" out/Payload/
+          (cd out && zip -qry Restobar.ipa Payload && rm -rf Payload)
+          ls -lh out
+      - name: Open it and take a picture
+        if: matrix.sdk == 'iphonesimulator'
+        run: |
+          id=$(xcrun simctl list devices available | grep -E 'iPhone' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/Build/Products/Release-iphonesimulator/Restobar.app
+          xcrun simctl launch "$id" com.iziker.restobar
+          sleep 25
+          mkdir -p out && xcrun simctl io "$id" screenshot out/simulator.png
+          xcrun simctl spawn "$id" launchctl list | grep com.iziker.restobar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.sdk }}
+          path: mobile/out/*
+          retention-days: 7
+          if-no-files-found: error
