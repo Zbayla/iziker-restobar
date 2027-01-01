@@ -55,7 +55,7 @@ jobs:
           mkdir -p out/Payload && cp -R "$app" out/Payload/
           (cd out && zip -qry Restobar.ipa Payload && rm -rf Payload)
           ls -lh out
-      - name: Open it and take a picture
+      - name: Open it and check that it keeps running
         if: matrix.sdk == 'iphonesimulator'
         run: |
           id=$(xcrun simctl list devices available | grep -E 'iPhone' | head -1 | grep -oE '[0-9A-F-]{36}')
@@ -63,9 +63,10 @@ jobs:
           xcrun simctl install "$id" build/Build/Products/Release-iphonesimulator/Restobar.app
           xcrun simctl launch "$id" com.iziker.restobar
           sleep 25
-          mkdir -p out && xcrun simctl io "$id" screenshot out/simulator.png
           xcrun simctl spawn "$id" launchctl list | grep com.iziker.restobar
+      # No pictures are uploaded: the first screen shows staff names and this repository is public.
       - uses: actions/upload-artifact@v4
+        if: matrix.sdk == 'iphoneos'
         with:
           name: ${{ matrix.sdk }}
           path: mobile/out/*

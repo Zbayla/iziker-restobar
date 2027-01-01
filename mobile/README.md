@@ -27,6 +27,11 @@ npm start
 *Try it with sample data* on the first screen opens a made-up restaurant that sends nothing anywhere. Use it for testing:
 **signing in with a real name works on the real restaurant.**
 
+## Install it as a real app
+
+Every push to a feature branch that changes `mobile/` builds `Restobar.ipa` (GitHub, *Actions*, *iPhone app*, *Artifacts*). Install it with AltServer: iPhone on the cable,
+hold **Option**, click the AltServer icon in the menu bar, choose **Sideload .ipa**. With a free Apple ID it works for 7 days, then install it again.
+
 ## How it is put together
 
 - `src/core/rules.mjs`: what each role may do, planned as a list of database changes. No screens, no network. The database checks the same rules again.
