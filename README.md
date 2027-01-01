@@ -6,6 +6,7 @@ restobar.iziker.com: bar and restaurant ordering app
 
 ## Structure
 - `site/`: everything that gets published (open `site/index.html` in a browser to preview)
+- `mobile/`: the iPhone and Android staff app, linked to the same database ([how to run it](mobile/README.md))
 - `.github/`: CI/CD workflows, Dependabot and the pull request template
 - `CONTRIBUTING.md`: branch workflow and rollback
 

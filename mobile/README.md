@@ -1,0 +1,45 @@
+# Restobar for iPhone and Android
+
+The staff app for [restobar.iziker.com](https://restobar.iziker.com), built with Expo SDK 58.
+
+**Linked to the web app.** It uses the same database, staff accounts, PINs and roles. An order taken on the phone shows up on the web,
+and the other way round, usually within a second. `tests/rules.test.mjs` checks that both use the same settings.
+
+| Role | Screens |
+|---|---|
+| Waiter | Floor, Orders, Bookings |
+| Kitchen | Kitchen, Floor |
+| Bar | Bar, Floor |
+| Admin | all of them |
+
+Menu, staff, shifts, calendar, floor layout and reports stay in the web app; *My account* links to it.
+
+## Run it on your iPhone
+
+```bash
+npm install
+npm start
+```
+
+- **Without an account:** open `http://<this Mac's address>:8081` in Safari, on the same Wi-Fi.
+- **As an app:** install *Expo Go*, sign in to the same free Expo account there and with `npx expo login`, then scan the code.
+
+*Try it with sample data* on the first screen opens a made-up restaurant that sends nothing anywhere. Use it for testing:
+**signing in with a real name works on the real restaurant.**
+
+## How it is put together
+
+- `src/core/rules.mjs`: what each role may do, planned as a list of database changes. No screens, no network. The database checks the same rules again.
+- `src/core/store.js`: shows a change at once, saves it, and takes it back if saving fails.
+- `src/core/backend.js`: the live database, and the sample mode.
+- `src/app/`: the screens (Expo Router). `src/ui/`: the shared look.
+
+```bash
+npm test         # rules
+npm run check    # builds the iPhone and web versions
+```
+
+## Not included yet
+
+- Alerts while the app is closed. Apple needs a paid developer account for those.
+- Printing from the phone. It works only when the web app's printing is set to the printer bridge.
